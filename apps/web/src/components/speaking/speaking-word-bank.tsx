@@ -298,22 +298,20 @@ export function SpeakingWordBankPanel({
         onValueChange={(val) => setActivePos(val as PosTabKey)}
         className="space-y-3"
       >
-        <div className="overflow-x-auto max-w-full [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <TabsList className="bg-muted/70 border border-border p-1 rounded-xl h-auto w-max sm:w-auto">
-            {buckets.map((bucket) => (
-              <TabsTrigger
-                key={bucket.key}
-                value={bucket.key}
-                className="text-xs font-semibold px-3 py-1.5 rounded-lg gap-1.5 cursor-pointer"
-              >
-                <span>{bucket.label}</span>
-                <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-background/80 text-muted-foreground">
-                  {bucket.items.length}
-                </span>
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </div>
+        <TabsList className="bg-muted/70 border border-border p-1 rounded-xl w-full flex flex-wrap items-center justify-start gap-1 h-auto group-data-horizontal/tabs:h-auto">
+          {buckets.map((bucket) => (
+            <TabsTrigger
+              key={bucket.key}
+              value={bucket.key}
+              className="flex-none h-auto text-xs font-semibold px-3 py-1.5 rounded-lg gap-1.5 cursor-pointer"
+            >
+              <span>{bucket.label}</span>
+              <span className="text-[10px] px-1.5 py-0.5 leading-none rounded-full bg-background/80 text-muted-foreground">
+                {bucket.items.length}
+              </span>
+            </TabsTrigger>
+          ))}
+        </TabsList>
 
         {buckets.map((bucket) => (
           <TabsContent
