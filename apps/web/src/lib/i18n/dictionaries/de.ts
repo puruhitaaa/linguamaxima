@@ -205,6 +205,9 @@ export const de: TranslationDictionary = {
       "Du hast alle fälligen Karteikarten für heute wiederholt. Großartige Leistung!",
     caughtUpTitle: "Alles erledigt!",
     clickToFlip: "Klicken oder Leertaste zum Umdrehen",
+    confirmDeleteDescription:
+      "Möchtest du diese Karteikarte wirklich aus deinem Stapel entfernen? Diese Aktion kann nicht rückgängig gemacht werden.",
+    confirmDeleteTitle: "Karteikarte entfernen?",
     dailyReview: "Tägliche Wiederholung",
     dueReviewTab: "Fällig ({count})",
     easy: "Einfach",
@@ -499,6 +502,7 @@ export const de: TranslationDictionary = {
     purposeLabel: "Was ist dein Ziel beim Sprachenlernen?",
     purposePlaceholder:
       "z. B. Ausbildung, FSJ, Studium, Vorstellungsgespräch...",
+    retryCheckpoint: "Checkpoint wiederholen",
     saveAllFlashcards: "Alle als Karteikarten speichern",
     searchPlaceholder: "Ziele, Branchen oder Vokabeln suchen...",
     skipAndContinue: "Überspringen & GER wählen",

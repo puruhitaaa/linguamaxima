@@ -44,13 +44,14 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
 import { z } from "zod";
 
-import { LearningJourneyModal } from "../components/learning-journey-modal";
+import { useGlobalModals } from "../components/global-modals";
+import { api } from "../lib/api";
 import { useTranslation } from "../lib/i18n";
 import { useLanguagePair } from "../lib/language-context";
 import {
+  queryKeys,
   useActivateJourney,
   useDeleteJourney,
   useJourneys,
@@ -106,6 +107,26 @@ const journeysSearchSchema = z.object({
 
 export const Route = createFileRoute("/journeys/")({
   component: JourneysHubPage,
+  head: () => ({
+    meta: [
+      { title: "Learning Journeys — LinguaMaxima" },
+      {
+        content:
+          "Browse, resume, and customize structured CEFR-aligned language learning journeys.",
+        name: "description",
+      },
+    ],
+  }),
+  loader: async ({ context }) => {
+    try {
+      await context.queryClient.ensureQueryData({
+        queryFn: () => api.getJourneys({ sort_by: "recent" }),
+        queryKey: queryKeys.journeys({ sort_by: "recent" }),
+      });
+    } catch {
+      // Allow client retry
+    }
+  },
   validateSearch: (search: Record<string, unknown>) => {
     const parsed = journeysSearchSchema.safeParse(search);
     return parsed.success ? parsed.data : {};
@@ -125,54 +146,56 @@ const CEFR_FILTERS: readonly ("all" | CEFRLevel)[] = [
 type StatusFilter = "all" | (typeof JOURNEY_STATUS_FILTERS)[number];
 
 const LEVEL_BADGE_CLASSES: Record<CEFRLevel, string> = {
-  A1: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
-  A2: "bg-teal-500/15 text-teal-300 border-teal-500/30",
-  B1: "bg-amber-500/15 text-amber-300 border-amber-500/30",
-  B2: "bg-orange-500/15 text-orange-300 border-orange-500/30",
-  C1: "bg-purple-500/15 text-purple-300 border-purple-500/30",
-  C2: "bg-rose-500/15 text-rose-300 border-rose-500/30",
+  A1: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/30",
+  A2: "bg-teal-500/15 text-teal-600 dark:text-teal-300 border-teal-500/30",
+  B1: "bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/30",
+  B2: "bg-orange-500/15 text-orange-600 dark:text-orange-300 border-orange-500/30",
+  C1: "bg-purple-500/15 text-purple-600 dark:text-purple-300 border-purple-500/30",
+  C2: "bg-rose-500/15 text-rose-600 dark:text-rose-300 border-rose-500/30",
 };
 
 function JourneysEmptyState({
   hasActiveFilters,
   onClearFilters,
+  onOpenNewJourney,
   emptyTitle,
   emptyDesc,
   newJourneyLabel,
 }: {
   hasActiveFilters: boolean;
   onClearFilters: () => void;
+  onOpenNewJourney: () => void;
   emptyTitle: string;
   emptyDesc: string;
   newJourneyLabel: string;
 }) {
   return (
-    <div className="rounded-3xl border border-dashed border-neutral-800 bg-neutral-900/40 p-12 text-center space-y-4 max-w-xl mx-auto">
-      <div className="size-14 rounded-2xl mx-auto flex items-center justify-center bg-sky-500/10 border border-sky-500/30 text-sky-400">
+    <div className="rounded-3xl border border-dashed border-border bg-card/50 p-12 text-center space-y-4 max-w-xl mx-auto">
+      <div className="size-14 rounded-2xl mx-auto flex items-center justify-center bg-sky-500/10 border border-sky-500/30 text-sky-600 dark:text-sky-400">
         <Sparkles className="size-7" />
       </div>
       <div className="space-y-1.5">
-        <h2 className="text-xl font-bold text-white">{emptyTitle}</h2>
-        <p className="text-sm text-neutral-400">{emptyDesc}</p>
+        <h2 className="text-xl font-bold text-foreground">{emptyTitle}</h2>
+        <p className="text-sm text-muted-foreground">{emptyDesc}</p>
       </div>
       {hasActiveFilters ? (
         <Button
           type="button"
           variant="outline"
           onClick={onClearFilters}
-          className="border-neutral-700 text-neutral-200 hover:bg-neutral-800 cursor-pointer"
+          className="cursor-pointer"
         >
           Clear Active Filters
         </Button>
       ) : (
-        <LearningJourneyModal
-          trigger={
-            <Button className="bg-sky-500 hover:bg-sky-600 text-white font-semibold gap-2 cursor-pointer">
-              <Plus className="size-4" />
-              <span>{newJourneyLabel}</span>
-            </Button>
-          }
-        />
+        <Button
+          type="button"
+          onClick={onOpenNewJourney}
+          className="bg-sky-500 hover:bg-sky-600 text-white font-semibold gap-2 cursor-pointer"
+        >
+          <Plus className="size-4" />
+          <span>{newJourneyLabel}</span>
+        </Button>
       )}
     </div>
   );
@@ -250,24 +273,24 @@ function JourneysFilterBar({
     t("journeys.sortRecent");
 
   return (
-    <section className="rounded-2xl border border-neutral-800 bg-neutral-900/70 p-4 space-y-4">
+    <section className="rounded-2xl border border-border bg-card/70 p-4 space-y-4">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.5fr)_repeat(3,minmax(0,1fr))] gap-3">
         {/* Search */}
         <div className="relative">
-          <Search className="size-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="size-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <Input
             value={searchInput}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder={t("journeys.searchPlaceholder")}
             aria-label={t("journeys.searchPlaceholder")}
-            className="h-9 pl-9 pr-8 bg-neutral-950 border-neutral-800 text-white placeholder:text-neutral-500"
+            className="h-9 pl-9 pr-8 bg-background border-border"
           />
           {searchInput && (
             <button
               type="button"
               aria-label="Clear search"
               onClick={onClearSearch}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-white cursor-pointer"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
             >
               <X className="size-3.5" />
             </button>
@@ -281,14 +304,14 @@ function JourneysFilterBar({
         >
           <SelectTrigger
             aria-label="Filter by target language"
-            className="w-full h-9 bg-neutral-950 border-neutral-800 text-neutral-100 hover:border-neutral-700 cursor-pointer"
+            className="w-full h-9 bg-background border-border cursor-pointer"
           >
             <span className="flex items-center gap-2 min-w-0">
-              <Globe className="size-3.5 text-neutral-400 shrink-0" />
+              <Globe className="size-3.5 text-muted-foreground shrink-0" />
               <SelectValue className="truncate">{targetLangLabel}</SelectValue>
             </span>
           </SelectTrigger>
-          <SelectContent className="bg-neutral-900 border-neutral-800 text-neutral-100">
+          <SelectContent>
             <SelectItem value="all">All Target Languages</SelectItem>
             {availableLanguages.map((lang) => (
               <SelectItem key={lang.code} value={lang.code}>
@@ -305,14 +328,14 @@ function JourneysFilterBar({
         >
           <SelectTrigger
             aria-label="Filter by status"
-            className="w-full h-9 bg-neutral-950 border-neutral-800 text-neutral-100 hover:border-neutral-700 cursor-pointer"
+            className="w-full h-9 bg-background border-border cursor-pointer"
           >
             <span className="flex items-center gap-2 min-w-0">
-              <ListFilter className="size-3.5 text-neutral-400 shrink-0" />
+              <ListFilter className="size-3.5 text-muted-foreground shrink-0" />
               <SelectValue className="truncate">{statusLabel}</SelectValue>
             </span>
           </SelectTrigger>
-          <SelectContent className="bg-neutral-900 border-neutral-800 text-neutral-100">
+          <SelectContent>
             {statusOptions.map((option) => (
               <SelectItem key={option.value} value={option.value}>
                 {option.label}
@@ -328,14 +351,14 @@ function JourneysFilterBar({
         >
           <SelectTrigger
             aria-label="Sort journeys"
-            className="w-full h-9 bg-neutral-950 border-neutral-800 text-neutral-100 hover:border-neutral-700 cursor-pointer"
+            className="w-full h-9 bg-background border-border cursor-pointer"
           >
             <span className="flex items-center gap-2 min-w-0">
-              <ArrowUpDown className="size-3.5 text-neutral-400 shrink-0" />
+              <ArrowUpDown className="size-3.5 text-muted-foreground shrink-0" />
               <SelectValue className="truncate">{sortLabel}</SelectValue>
             </span>
           </SelectTrigger>
-          <SelectContent className="bg-neutral-900 border-neutral-800 text-neutral-100">
+          <SelectContent>
             {sortOptions.map((option) => (
               <SelectItem key={option.value} value={option.value}>
                 {option.label}
@@ -355,8 +378,8 @@ function JourneysFilterBar({
               onClick={() => onLevelChange(lvl)}
               className={`px-3 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                 levelFilter === lvl
-                  ? "bg-sky-500 text-white border-sky-400"
-                  : "bg-neutral-950 text-neutral-300 border-neutral-800 hover:border-neutral-700 hover:text-white"
+                  ? "bg-sky-500 text-white border-sky-500"
+                  : "bg-background text-muted-foreground border-border hover:text-foreground"
               }`}
             >
               {lvl === "all" ? t("journeys.allLevels") : lvl}
@@ -370,7 +393,7 @@ function JourneysFilterBar({
             variant="ghost"
             size="sm"
             onClick={onClearFilters}
-            className="text-xs text-neutral-400 hover:text-white h-7 px-2 cursor-pointer"
+            className="text-xs text-muted-foreground hover:text-foreground h-7 px-2 cursor-pointer"
           >
             Reset filters
           </Button>
@@ -382,6 +405,7 @@ function JourneysFilterBar({
 
 function JourneysHubPage() {
   const { t } = useTranslation();
+  const { openLearningJourney } = useGlobalModals();
   const navigate = Route.useNavigate();
   const searchParams = Route.useSearch();
   const { availableLanguages, getLanguageFlag } = useLanguagePair();
@@ -439,12 +463,8 @@ function JourneysHubPage() {
   const togglePin = useToggleJourneyPin();
   const deleteJourney = useDeleteJourney();
 
-  const handleOpenJourney = async (journey: JourneyListItem) => {
-    try {
-      await activateJourney.mutateAsync(journey.id);
-    } catch {
-      // Non-blocking: still allow navigation even if touch-last-accessed fails
-    }
+  const handleOpenJourney = (journey: JourneyListItem) => {
+    activateJourney.mutate(journey.id);
     navigate({
       params: { journeyId: String(journey.id) },
       to: "/journeys/$journeyId",
@@ -457,10 +477,9 @@ function JourneysHubPage() {
     }
     try {
       await deleteJourney.mutateAsync(journeyToDelete.id);
-      toast.success(`Deleted "${journeyToDelete.title}"`);
       setJourneyToDelete(null);
     } catch {
-      toast.error("Could not delete journey.");
+      // useDeleteJourney handles error notification
     }
   };
 
@@ -485,10 +504,7 @@ function JourneysHubPage() {
       return (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {["sk1", "sk2", "sk3"].map((k) => (
-            <Skeleton
-              key={k}
-              className="h-64 rounded-2xl bg-neutral-900 border border-neutral-800"
-            />
+            <Skeleton key={k} className="h-64 rounded-2xl" />
           ))}
         </div>
       );
@@ -496,7 +512,7 @@ function JourneysHubPage() {
 
     if (error) {
       return (
-        <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-6 text-center text-sm text-rose-200">
+        <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-6 text-center text-sm text-rose-600 dark:text-rose-200">
           Could not load learning journeys. Please check your connection and try
           again.
         </div>
@@ -508,6 +524,7 @@ function JourneysHubPage() {
         <JourneysEmptyState
           hasActiveFilters={hasActiveFilters}
           onClearFilters={clearFilters}
+          onOpenNewJourney={openLearningJourney}
           emptyTitle={t("journeys.emptyTitle")}
           emptyDesc={t("journeys.emptyDesc")}
           newJourneyLabel={t("journeys.newJourneyBtn")}
@@ -526,8 +543,8 @@ function JourneysHubPage() {
           return (
             <Card
               key={journey.id}
-              className={`border bg-neutral-900/80 text-neutral-100 rounded-2xl flex flex-col justify-between transition-all hover:border-neutral-700 ${
-                journey.is_pinned ? "border-amber-500/40" : "border-neutral-800"
+              className={`border bg-card text-card-foreground rounded-2xl flex flex-col justify-between transition-all hover:border-ring/50 ${
+                journey.is_pinned ? "border-amber-500/40" : "border-border"
               }`}
             >
               <CardHeader className="space-y-3 pb-3">
@@ -542,7 +559,7 @@ function JourneysHubPage() {
                     {journey.language_pair && (
                       <Badge
                         variant="outline"
-                        className="border-neutral-700 bg-neutral-950 text-neutral-200 text-[11px]"
+                        className="border-border bg-muted/60 text-foreground/85 text-[11px]"
                       >
                         {getLanguageFlag(originCode)} →{" "}
                         {getLanguageFlag(targetCode)}{" "}
@@ -550,7 +567,7 @@ function JourneysHubPage() {
                       </Badge>
                     )}
                     {journey.status === "completed" && (
-                      <Badge className="bg-emerald-500/15 text-emerald-300 border-emerald-500/30 text-[11px] gap-1">
+                      <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/30 text-[11px] gap-1">
                         <CheckCircle2 className="size-3" />
                         {t("journeys.completedBadge")}
                       </Badge>
@@ -568,8 +585,8 @@ function JourneysHubPage() {
                       onClick={() => togglePin.mutate(journey.id)}
                       className={`size-8 rounded-lg cursor-pointer ${
                         journey.is_pinned
-                          ? "text-amber-300 bg-amber-500/10 hover:bg-amber-500/20"
-                          : "text-neutral-400 hover:text-white hover:bg-neutral-800"
+                          ? "text-amber-600 dark:text-amber-300 bg-amber-500/10 hover:bg-amber-500/20"
+                          : "text-muted-foreground hover:text-foreground hover:bg-muted"
                       }`}
                     >
                       {journey.is_pinned ? (
@@ -585,7 +602,7 @@ function JourneysHubPage() {
                       variant="ghost"
                       aria-label={`Delete ${journey.title}`}
                       onClick={() => setJourneyToDelete(journey)}
-                      className="size-8 rounded-lg text-neutral-400 hover:text-rose-400 hover:bg-rose-500/10 cursor-pointer"
+                      className="size-8 rounded-lg text-muted-foreground hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10 cursor-pointer"
                     >
                       <Trash2 className="size-4" />
                     </Button>
@@ -593,17 +610,17 @@ function JourneysHubPage() {
                 </div>
 
                 <div className="space-y-1">
-                  <CardTitle className="text-lg font-bold text-white leading-snug line-clamp-2">
+                  <CardTitle className="text-lg font-bold text-foreground leading-snug line-clamp-2">
                     {journey.title}
                   </CardTitle>
                   {journey.sector_tag && (
-                    <div className="flex items-center gap-1.5 text-xs text-sky-300 font-medium">
+                    <div className="flex items-center gap-1.5 text-xs text-sky-600 dark:text-sky-300 font-medium">
                       <Bookmark className="size-3" />
                       <span>{journey.sector_tag}</span>
                     </div>
                   )}
                   {journey.summary && (
-                    <CardDescription className="text-xs text-neutral-400 line-clamp-2 pt-0.5">
+                    <CardDescription className="text-xs text-muted-foreground line-clamp-2 pt-0.5">
                       {journey.summary}
                     </CardDescription>
                   )}
@@ -613,40 +630,39 @@ function JourneysHubPage() {
               <CardContent className="space-y-3 pb-4">
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-neutral-400">
+                    <span className="text-muted-foreground">
                       {journey.completed_steps}/{journey.total_steps} steps
                     </span>
-                    <span className="font-bold text-white">
+                    <span className="font-bold text-foreground">
                       {Math.round(journey.progress_percentage)}%
                     </span>
                   </div>
                   <Progress
                     value={journey.progress_percentage}
-                    className="h-1.5 bg-neutral-800"
+                    className="h-1.5"
                   />
                 </div>
 
-                <div className="flex items-center justify-between text-[11px] text-neutral-400">
+                <div className="flex items-center justify-between text-[11px] text-muted-foreground">
                   <span>
                     {journey.mastered_vocab_count}/{journey.total_vocab_count}{" "}
                     vocab mastered
                   </span>
                   {journey.next_step_title && (
-                    <span className="truncate max-w-[160px] text-neutral-300">
+                    <span className="truncate max-w-[160px] text-foreground/80">
                       Next: {journey.next_step_title}
                     </span>
                   )}
                 </div>
               </CardContent>
 
-              <CardFooter className="border-neutral-800/80 pt-4">
+              <CardFooter className="border-border/80 pt-4">
                 <Button
                   type="button"
                   onClick={() => {
                     handleOpenJourney(journey);
                   }}
-                  disabled={activateJourney.isPending}
-                  className="w-full bg-neutral-800 hover:bg-sky-500 text-white font-semibold gap-2 rounded-xl transition-colors cursor-pointer"
+                  className="w-full bg-muted hover:bg-sky-500 text-foreground hover:text-white font-semibold gap-2 rounded-xl transition-colors cursor-pointer"
                 >
                   <span>{t("journeys.continueBtn")}</span>
                   <ArrowRight className="size-4" />
@@ -660,31 +676,31 @@ function JourneysHubPage() {
   };
 
   return (
-    <div className="min-h-screen bg-neutral-950 text-neutral-100">
+    <div className="min-h-screen bg-background text-foreground">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
         {/* Hero Header */}
-        <section className="rounded-3xl border border-neutral-800 bg-gradient-to-br from-neutral-900 via-neutral-900 to-sky-950/30 p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
+        <section className="rounded-3xl border border-border bg-gradient-to-br from-card via-card to-sky-500/10 p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-2 max-w-2xl">
-            <div className="inline-flex items-center gap-2 rounded-full border border-sky-500/30 bg-sky-500/10 px-3 py-1 text-xs font-semibold text-sky-300">
+            <div className="inline-flex items-center gap-2 rounded-full border border-sky-500/30 bg-sky-500/10 px-3 py-1 text-xs font-semibold text-sky-600 dark:text-sky-300">
               <Compass className="size-3.5" />
               <span>Goal-Driven Structured Curriculum</span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
               {t("journeys.hubTitle")}
             </h1>
-            <p className="text-sm text-neutral-300 leading-relaxed">
+            <p className="text-sm text-muted-foreground leading-relaxed">
               {t("journeys.hubSubtitle")}
             </p>
           </div>
 
-          <LearningJourneyModal
-            trigger={
-              <Button className="bg-sky-500 hover:bg-sky-600 text-white font-semibold gap-2 px-5 h-11 rounded-xl shadow-lg shadow-sky-500/20 shrink-0 cursor-pointer">
-                <Plus className="size-4" />
-                <span>{t("journeys.newJourneyBtn")}</span>
-              </Button>
-            }
-          />
+          <Button
+            type="button"
+            onClick={openLearningJourney}
+            className="bg-sky-500 hover:bg-sky-600 text-white font-semibold gap-2 px-5 h-11 rounded-xl shadow-lg shadow-sky-500/20 shrink-0 cursor-pointer"
+          >
+            <Plus className="size-4" />
+            <span>{t("journeys.newJourneyBtn")}</span>
+          </Button>
         </section>
 
         {/* Filter & Sort Controls */}
@@ -760,14 +776,14 @@ function JourneysHubPage() {
           }
         }}
       >
-        <DialogContent className="bg-neutral-900 border-neutral-800 text-neutral-100 sm:max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle className="text-white">
-              Delete Learning Journey?
-            </DialogTitle>
-            <DialogDescription className="text-neutral-400">
+            <DialogTitle>Delete Learning Journey?</DialogTitle>
+            <DialogDescription>
               This will permanently remove{" "}
-              <strong className="text-white">{journeyToDelete?.title}</strong>{" "}
+              <strong className="text-foreground">
+                {journeyToDelete?.title}
+              </strong>{" "}
               and its progress steps. Any flashcards you already saved will stay
               in your Flashcards deck.
             </DialogDescription>
@@ -777,7 +793,7 @@ function JourneysHubPage() {
               type="button"
               variant="outline"
               onClick={() => setJourneyToDelete(null)}
-              className="border-neutral-700 text-neutral-200 hover:bg-neutral-800 cursor-pointer"
+              className="cursor-pointer"
             >
               Cancel
             </Button>
@@ -787,7 +803,8 @@ function JourneysHubPage() {
                 handleConfirmDelete();
               }}
               disabled={deleteJourney.isPending}
-              className="bg-rose-600 hover:bg-rose-700 text-white cursor-pointer"
+              variant="destructive"
+              className="cursor-pointer"
             >
               {deleteJourney.isPending ? "Deleting..." : "Delete Journey"}
             </Button>

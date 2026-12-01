@@ -28,7 +28,7 @@ services:
       - path: apps/api/.env
         required: false
     environment:
-      - DATABASE_URL=postgresql+asyncpg://linguamaxima:linguamaxima@db:5432/linguamaxima
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-linguamaxima}:${POSTGRES_PASSWORD:-changeme_local_dev}@db:5432/${POSTGRES_DB:-linguamaxima}
     depends_on:
       db:
         condition: service_healthy
@@ -49,11 +49,11 @@ services:
   db:
     image: postgres:16-alpine
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     environment:
-      POSTGRES_DB: linguamaxima
-      POSTGRES_USER: linguamaxima
-      POSTGRES_PASSWORD: linguamaxima
+      POSTGRES_DB: ${POSTGRES_DB:-linguamaxima}
+      POSTGRES_USER: ${POSTGRES_USER:-linguamaxima}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme_local_dev}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:

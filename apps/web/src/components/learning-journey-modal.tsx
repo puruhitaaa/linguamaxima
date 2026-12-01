@@ -32,7 +32,7 @@ import {
   Sparkles,
   Wand2,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useTranslation } from "../lib/i18n";
 import { useLanguagePair } from "../lib/language-context";
@@ -146,20 +146,34 @@ function toggleOptionList(
 
 function ModalStageSteps({ stage }: { stage: ModalStage }) {
   return (
-    <div className="flex items-center gap-1.5 text-[11px] font-bold text-neutral-400">
+    <div className="flex items-center gap-1.5 text-[11px] font-bold text-muted-foreground">
       <span
-        className={stage === "purpose" ? "text-sky-400" : "text-neutral-500"}
+        className={
+          stage === "purpose"
+            ? "text-sky-600 dark:text-sky-400"
+            : "text-muted-foreground"
+        }
       >
         1. Goal
       </span>
       <span>•</span>
       <span
-        className={stage === "clarify" ? "text-sky-400" : "text-neutral-500"}
+        className={
+          stage === "clarify"
+            ? "text-sky-600 dark:text-sky-400"
+            : "text-muted-foreground"
+        }
       >
         2. Details
       </span>
       <span>•</span>
-      <span className={stage === "cefr" ? "text-sky-400" : "text-neutral-500"}>
+      <span
+        className={
+          stage === "cefr"
+            ? "text-sky-600 dark:text-sky-400"
+            : "text-muted-foreground"
+        }
+      >
         3. Level
       </span>
     </div>
@@ -172,10 +186,10 @@ function DefaultJourneyTrigger({ label }: { label: string }) {
       render={
         <Button
           variant="outline"
-          className="gap-1.5 sm:gap-2 bg-neutral-900 hover:bg-neutral-800 border-sky-500/40 text-sky-300 hover:text-white font-semibold px-2.5 sm:px-3.5 min-h-[36px] shrink-0 cursor-pointer"
+          className="gap-1.5 sm:gap-2 bg-card hover:bg-muted border-sky-500/40 text-sky-600 dark:text-sky-300 font-semibold px-2.5 sm:px-3.5 min-h-[36px] shrink-0 cursor-pointer"
           aria-label={label}
         >
-          <Compass className="size-4 text-sky-400 shrink-0" />
+          <Compass className="size-4 text-sky-600 dark:text-sky-400 shrink-0" />
           <span className="hidden lg:inline whitespace-nowrap">{label}</span>
         </Button>
       }
@@ -231,7 +245,7 @@ function ModalCefrStage({
   return (
     <div className="space-y-4 pt-2">
       <div className="space-y-2">
-        <Label className="text-xs font-bold text-white">
+        <Label className="text-xs font-bold text-foreground">
           Select Target CEFR Level for {targetLangName}
         </Label>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -244,23 +258,25 @@ function ModalCefrStage({
                 onClick={() => onSelectCefr(opt.level)}
                 className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
                   active
-                    ? "bg-sky-500/15 border-sky-400 text-white shadow-sm"
-                    : "bg-neutral-900/70 border-neutral-800 text-neutral-300 hover:border-neutral-700"
+                    ? "bg-sky-500/15 border-sky-500 text-foreground shadow-sm"
+                    : "bg-card border-border text-foreground/80 hover:border-ring/50"
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-black text-white">
+                  <span className="text-sm font-black text-foreground">
                     {opt.level}
                   </span>
                   <span
                     className={`text-[10px] font-bold uppercase ${
-                      active ? "text-sky-300" : "text-neutral-400"
+                      active
+                        ? "text-sky-600 dark:text-sky-300"
+                        : "text-muted-foreground"
                     }`}
                   >
                     {opt.title}
                   </span>
                 </div>
-                <p className="text-[11px] text-neutral-400 mt-1 leading-snug">
+                <p className="text-[11px] text-muted-foreground mt-1 leading-snug">
                   {opt.desc}
                 </p>
               </button>
@@ -269,17 +285,17 @@ function ModalCefrStage({
         </div>
       </div>
 
-      <div className="p-4 rounded-2xl bg-neutral-900/90 border border-neutral-800 space-y-3">
+      <div className="p-4 rounded-2xl bg-card border border-border space-y-3">
         <div className="flex items-start justify-between gap-2">
           <div className="space-y-1">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs font-bold text-sky-400 flex items-center gap-1.5">
+              <span className="text-xs font-bold text-sky-600 dark:text-sky-400 flex items-center gap-1.5">
                 <Wand2 className="size-3.5" />
                 <span>Synthesized Curriculum Blueprint</span>
               </span>
               <Badge
                 variant="outline"
-                className="bg-neutral-950 border-neutral-700 text-neutral-200 text-[10px]"
+                className="bg-background border-border text-foreground text-[10px]"
               >
                 {originFlag} {originCode.toUpperCase()} → {targetFlag}{" "}
                 {targetCode.toUpperCase()} · {selectedCefr}
@@ -287,19 +303,19 @@ function ModalCefrStage({
               {sectorTag && (
                 <Badge
                   variant="outline"
-                  className="bg-sky-500/10 border-sky-500/30 text-sky-300 text-[10px]"
+                  className="bg-sky-500/10 border-sky-500/30 text-sky-600 dark:text-sky-300 text-[10px]"
                 >
                   {sectorTag}
                 </Badge>
               )}
             </div>
             {isPreviewPending ? (
-              <div className="flex items-center gap-2 text-xs text-neutral-400 py-1">
+              <div className="flex items-center gap-2 text-xs text-muted-foreground py-1">
                 <Loader2 className="size-3.5 animate-spin" />
                 <span>Synthesizing tailored prompt...</span>
               </div>
             ) : (
-              <p className="text-xs text-neutral-300 leading-relaxed">
+              <p className="text-xs text-foreground/85 leading-relaxed">
                 {promptSummary ||
                   `3-phase structured learning tree for "${purpose}" at ${selectedCefr} with core vocabularies, guided dialogues, and milestone checkpoints.`}
               </p>
@@ -310,7 +326,7 @@ function ModalCefrStage({
         <button
           type="button"
           onClick={onTogglePromptExpanded}
-          className="flex items-center gap-1.5 text-[11px] font-semibold text-neutral-400 hover:text-sky-300 transition-colors cursor-pointer"
+          className="flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground hover:text-sky-600 dark:hover:text-sky-300 transition-colors cursor-pointer"
         >
           {isPromptExpanded ? (
             <ChevronUp className="size-3.5" />
@@ -327,12 +343,13 @@ function ModalCefrStage({
         {isPromptExpanded && (
           <div className="space-y-1.5">
             <Textarea
+              maxLength={2000}
               value={synthesizedPrompt}
               onChange={(e) => onChangePrompt(e.target.value)}
               rows={4}
-              className="text-xs bg-neutral-950 border-neutral-800 text-neutral-200 rounded-xl leading-relaxed"
+              className="text-xs bg-background border-border text-foreground rounded-xl leading-relaxed"
             />
-            <p className="text-[11px] text-neutral-400">
+            <p className="text-[11px] text-muted-foreground">
               You can customize this prompt directly before generating your
               entire learning tree.
             </p>
@@ -346,7 +363,7 @@ function ModalCefrStage({
           variant="ghost"
           disabled={isGenerating}
           onClick={onBack}
-          className="text-xs text-neutral-400 hover:text-white gap-1 cursor-pointer"
+          className="text-xs gap-1 cursor-pointer"
         >
           <ArrowLeft className="size-3.5" />
           <span>{backLabel}</span>
@@ -421,10 +438,13 @@ export function LearningJourneyModal({
   const clarifyMutation = useClarifyJourney();
   const previewPromptMutation = usePreviewJourneyPrompt();
   const generateMutation = useGenerateJourney();
+  const previewRequestSeqRef = useRef(0);
+  const previewMutateAsync = previewPromptMutation.mutateAsync;
 
   const isSameLanguage = originCode === targetCode;
 
   const resetForm = () => {
+    previewRequestSeqRef.current += 1;
     setStage("purpose");
     setPurpose("");
     setOriginCode(originLanguage.code);
@@ -441,47 +461,65 @@ export function LearningJourneyModal({
     setIsPromptExpanded(false);
   };
 
-  const handleOpenChange = (nextOpen: boolean) => {
-    if (nextOpen) {
+  useEffect(() => {
+    if (open) {
       setOriginCode(originLanguage.code);
       setTargetCode(targetLanguage.code);
-    } else if (!generateMutation.isPending) {
+    }
+  }, [open, originLanguage.code, targetLanguage.code]);
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen && !generateMutation.isPending) {
       resetForm();
     }
     setOpen(nextOpen);
   };
 
-  const fetchPromptPreview = async (
-    level: CEFRLevel,
-    answers: ClarificationAnswerItem[]
-  ) => {
-    if (!purpose.trim()) {
+  useEffect(() => {
+    const trimmedPurpose = purpose.trim();
+    if (stage !== "cefr" || !open || !trimmedPurpose) {
       return;
     }
-    try {
-      const preview = await previewPromptMutation.mutateAsync({
-        cefr_level: level,
-        clarifications: answers,
-        origin_language_code: originCode,
-        purpose: purpose.trim(),
-        target_language_code: targetCode,
-      });
-      setSynthesizedPrompt(preview.synthesized_prompt);
-      setPromptSummary(preview.summary);
-      if (preview.recommended_sector_tag) {
-        setSectorTag(preview.recommended_sector_tag);
-      }
-    } catch {
-      // Handled by mutation toast
-    }
-  };
 
-  useEffect(() => {
-    if (stage === "cefr" && open && purpose.trim()) {
-      void fetchPromptPreview(selectedCefr, collectedAnswers);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stage, selectedCefr]);
+    let cancelled = false;
+    previewRequestSeqRef.current += 1;
+    const requestSeq = previewRequestSeqRef.current;
+
+    void (async () => {
+      try {
+        const preview = await previewMutateAsync({
+          cefr_level: selectedCefr,
+          clarifications: collectedAnswers,
+          origin_language_code: originCode,
+          purpose: trimmedPurpose,
+          target_language_code: targetCode,
+        });
+        if (cancelled || requestSeq !== previewRequestSeqRef.current) {
+          return;
+        }
+        setSynthesizedPrompt(preview.synthesized_prompt);
+        setPromptSummary(preview.summary);
+        if (preview.recommended_sector_tag) {
+          setSectorTag(preview.recommended_sector_tag);
+        }
+      } catch {
+        // Handled by mutation toast
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    stage,
+    selectedCefr,
+    open,
+    purpose,
+    collectedAnswers,
+    originCode,
+    targetCode,
+    previewMutateAsync,
+  ]);
 
   const handleSwapLanguages = () => {
     const prev = originCode;
@@ -631,16 +669,16 @@ export function LearningJourneyModal({
         <DefaultJourneyTrigger label={t("header.newJourney")} />
       )}
 
-      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-xl bg-neutral-950 text-neutral-100 border-neutral-800 p-5 sm:p-6 w-[calc(100%-1.5rem)] sm:w-full rounded-2xl sm:rounded-3xl">
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-xl p-5 sm:p-6 w-[calc(100%-1.5rem)] sm:w-full rounded-2xl sm:rounded-3xl">
         <DialogHeader>
           <div className="flex items-center justify-between gap-2 pr-6">
-            <DialogTitle className="text-lg sm:text-xl font-bold flex items-center gap-2 text-white">
-              <Compass className="size-5 text-sky-400 shrink-0" />
+            <DialogTitle className="text-lg sm:text-xl font-bold flex items-center gap-2 text-foreground">
+              <Compass className="size-5 text-sky-600 dark:text-sky-400 shrink-0" />
               <span>{t("journeys.modalTitle")}</span>
             </DialogTitle>
             <ModalStageSteps stage={stage} />
           </div>
-          <DialogDescription className="text-neutral-400 text-xs leading-relaxed">
+          <DialogDescription className="text-xs leading-relaxed">
             Tell AI what you want to achieve in {activeTargetLang.name}. We will
             map out every vocabulary, story, and milestone without blocking your
             other journeys.
@@ -651,23 +689,23 @@ export function LearningJourneyModal({
         {stage === "purpose" && (
           <form onSubmit={handlePurposeSubmit} className="space-y-5 pt-2">
             {/* Language Pair Selection */}
-            <div className="p-3.5 rounded-2xl bg-neutral-900/90 border border-neutral-800 space-y-2.5">
-              <div className="text-[11px] uppercase font-bold tracking-wider text-neutral-400">
+            <div className="p-3.5 rounded-2xl bg-card border border-border space-y-2.5">
+              <div className="text-[11px] uppercase font-bold tracking-wider text-muted-foreground">
                 Journey Language Pair
               </div>
               <div className="flex items-center gap-2">
                 <div className="flex-1 min-w-0 space-y-1">
-                  <Label className="text-[11px] text-neutral-400 block font-medium">
+                  <Label className="text-[11px] text-muted-foreground block font-medium">
                     {t("generator.iSpeakLabel")}
                   </Label>
                   <Select
                     value={originCode}
                     onValueChange={(val) => val && setOriginCode(val)}
                   >
-                    <SelectTrigger className="w-full h-9 bg-neutral-950 border-neutral-700 text-xs text-neutral-200 rounded-xl">
+                    <SelectTrigger className="w-full h-9 bg-background border-border text-xs rounded-xl">
                       <SelectValue />
                     </SelectTrigger>
-                    <SelectContent className="bg-neutral-950 border-neutral-800 text-neutral-200">
+                    <SelectContent>
                       {availableLanguages.map((l) => (
                         <SelectItem key={`j-orig-${l.code}`} value={l.code}>
                           <span>{getLanguageFlag(l.code)}</span>
@@ -682,7 +720,7 @@ export function LearningJourneyModal({
                   <button
                     type="button"
                     onClick={handleSwapLanguages}
-                    className="p-2 rounded-full bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-neutral-300 transition-colors cursor-pointer"
+                    className="p-2 rounded-full bg-muted hover:bg-muted/80 border border-border text-foreground transition-colors cursor-pointer"
                     aria-label="Swap languages"
                   >
                     <ArrowLeftRight className="size-3.5" />
@@ -690,17 +728,17 @@ export function LearningJourneyModal({
                 </div>
 
                 <div className="flex-1 min-w-0 space-y-1">
-                  <Label className="text-[11px] text-sky-400 block font-bold">
+                  <Label className="text-[11px] text-sky-600 dark:text-sky-400 block font-bold">
                     {t("generator.iLearnLabel")}
                   </Label>
                   <Select
                     value={targetCode}
                     onValueChange={(val) => val && setTargetCode(val)}
                   >
-                    <SelectTrigger className="w-full h-9 bg-neutral-950 border-sky-500/50 text-xs text-white font-bold rounded-xl">
+                    <SelectTrigger className="w-full h-9 bg-background border-sky-500/50 text-xs font-bold rounded-xl">
                       <SelectValue />
                     </SelectTrigger>
-                    <SelectContent className="bg-neutral-950 border-neutral-800 text-neutral-200">
+                    <SelectContent>
                       {availableLanguages.map((l) => (
                         <SelectItem key={`j-targ-${l.code}`} value={l.code}>
                           <span>{getLanguageFlag(l.code)}</span>
@@ -712,7 +750,7 @@ export function LearningJourneyModal({
                 </div>
               </div>
               {isSameLanguage && (
-                <p className="text-xs text-rose-400 font-medium">
+                <p className="text-xs text-rose-600 dark:text-rose-400 font-medium">
                   {t("modal.sameLanguageError")}
                 </p>
               )}
@@ -722,16 +760,17 @@ export function LearningJourneyModal({
             <div className="space-y-2.5">
               <Label
                 htmlFor="journey-purpose-input"
-                className="text-xs font-bold text-white"
+                className="text-xs font-bold text-foreground"
               >
                 {t("journeys.purposeLabel")}
               </Label>
               <Input
                 id="journey-purpose-input"
+                maxLength={500}
                 value={purpose}
                 onChange={(e) => setPurpose(e.target.value)}
                 placeholder={t("journeys.purposePlaceholder")}
-                className="h-11 bg-neutral-900 border-neutral-700 text-sm text-white placeholder:text-neutral-500 rounded-xl focus-visible:ring-sky-500"
+                className="h-11 bg-card border-border text-sm rounded-xl focus-visible:ring-sky-500"
                 autoFocus
               />
               <div className="flex flex-wrap gap-1.5 pt-1">
@@ -742,8 +781,8 @@ export function LearningJourneyModal({
                     onClick={() => setPurpose(preset)}
                     className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
                       purpose === preset
-                        ? "bg-sky-500/20 border-sky-500/50 text-sky-300"
-                        : "bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-neutral-200 hover:border-neutral-700"
+                        ? "bg-sky-500/20 border-sky-500/50 text-sky-600 dark:text-sky-300"
+                        : "bg-card border-border text-muted-foreground hover:text-foreground hover:bg-muted"
                     }`}
                   >
                     {preset}
@@ -780,19 +819,19 @@ export function LearningJourneyModal({
         {/* STAGE 2: AI CLARIFICATION QUESTIONS */}
         {stage === "clarify" && (
           <form onSubmit={handleClarifySubmit} className="space-y-4 pt-2">
-            <div className="p-3 rounded-2xl bg-sky-950/30 border border-sky-500/30 flex items-start justify-between gap-3">
+            <div className="p-3 rounded-2xl bg-sky-500/10 border border-sky-500/30 flex items-start justify-between gap-3">
               <div className="space-y-0.5">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-sky-400">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-sky-600 dark:text-sky-400">
                   Refining: {purpose} (Round {round}/2)
                 </span>
-                <p className="text-xs text-neutral-200 leading-relaxed">
+                <p className="text-xs text-foreground/85 leading-relaxed">
                   {draftSummary}
                 </p>
               </div>
               {sectorTag && (
                 <Badge
                   variant="outline"
-                  className="bg-sky-500/15 border-sky-500/30 text-sky-300 shrink-0"
+                  className="bg-sky-500/15 border-sky-500/30 text-sky-600 dark:text-sky-300 shrink-0"
                 >
                   {sectorTag}
                 </Badge>
@@ -809,14 +848,16 @@ export function LearningJourneyModal({
                 return (
                   <div
                     key={q.id}
-                    className="p-4 rounded-2xl bg-neutral-900/80 border border-neutral-800 space-y-2.5"
+                    className="p-4 rounded-2xl bg-card border border-border space-y-2.5"
                   >
                     <div className="space-y-0.5">
-                      <p className="text-sm font-bold text-white">
+                      <p className="text-sm font-bold text-foreground">
                         {q.question}
                       </p>
                       {q.hint && (
-                        <p className="text-xs text-neutral-400">{q.hint}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {q.hint}
+                        </p>
                       )}
                     </div>
 
@@ -833,8 +874,8 @@ export function LearningJourneyModal({
                               }
                               className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all flex items-center gap-1.5 cursor-pointer ${
                                 isSelected
-                                  ? "bg-sky-500 text-white border-sky-400 shadow-sm"
-                                  : "bg-neutral-950 text-neutral-300 border-neutral-800 hover:border-neutral-700 hover:text-white"
+                                  ? "bg-sky-500 text-white border-sky-500 shadow-sm"
+                                  : "bg-background text-foreground/80 border-border hover:bg-muted hover:text-foreground"
                               }`}
                             >
                               {isSelected && <Check className="size-3" />}
@@ -846,12 +887,13 @@ export function LearningJourneyModal({
                     )}
 
                     <Input
+                      maxLength={500}
                       value={ans.customText}
                       onChange={(e) =>
                         setCustomQuestionText(q.id, e.target.value)
                       }
                       placeholder="Or type your own specifics..."
-                      className="h-9 text-xs bg-neutral-950 border-neutral-800 text-neutral-200 placeholder:text-neutral-500 rounded-xl"
+                      className="h-9 text-xs bg-background border-border rounded-xl"
                     />
                   </div>
                 );
@@ -864,7 +906,7 @@ export function LearningJourneyModal({
                   type="button"
                   variant="ghost"
                   onClick={() => setStage("purpose")}
-                  className="text-xs text-neutral-400 hover:text-white gap-1 cursor-pointer"
+                  className="text-xs gap-1 cursor-pointer"
                 >
                   <ArrowLeft className="size-3.5" />
                   <span>{t("common.back")}</span>
@@ -873,7 +915,7 @@ export function LearningJourneyModal({
                   type="button"
                   variant="outline"
                   onClick={handleSkipClarify}
-                  className="text-xs border-neutral-800 text-neutral-300 hover:text-white rounded-xl cursor-pointer"
+                  className="text-xs rounded-xl cursor-pointer"
                 >
                   {t("journeys.skipAndContinue")}
                 </Button>

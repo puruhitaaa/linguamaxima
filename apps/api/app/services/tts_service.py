@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import logging
 import re
@@ -242,6 +243,12 @@ class TTSService:
         content_hash = hashlib.sha256(f"{voice}:{text}".encode()).hexdigest()[:16]
         return f"{content_hash}.mp3"
 
+    def is_allowed_voice(self, voice: str) -> bool:
+        for pool in LANGUAGE_VOICE_POOLS.values():
+            if voice in pool.get("male", []) or voice in pool.get("female", []):
+                return True
+        return voice in {settings.default_target_voice, settings.default_origin_voice}
+
     def get_voice_pools_for_language(self, language: str) -> dict[str, list[str]]:
         lang_code = language.lower().split("-")[0].split("_")[0]
         return LANGUAGE_VOICE_POOLS.get(lang_code, LANGUAGE_VOICE_POOLS["de"])
@@ -431,6 +438,9 @@ class TTSService:
             return None
 
         turns = self.parse_dialogue_turns(text)
+        max_turns = 40
+        if len(turns) > max_turns:
+            turns = turns[:max_turns]
         speakers = [speaker for speaker, _ in turns if speaker]
         unique_speakers = list(dict.fromkeys(speakers))
 
@@ -458,13 +468,20 @@ class TTSService:
             if existing_url:
                 return existing_url
 
-            # Synthesize each turn with assigned actor's voice
-            turn_audio_segments: list[bytes] = []
-            for spk, line in turns:
-                voice = speaker_voice_map.get(spk, default_voice)
-                audio_bytes = await self._synthesize_bytes(line, voice)
-                if audio_bytes:
-                    turn_audio_segments.append(audio_bytes)
+            # Synthesize each turn concurrently with bounded concurrency while keeping turn order
+            semaphore = asyncio.Semaphore(4)
+
+            async def _synth_turn(line_text: str, turn_voice: str) -> bytes | None:
+                async with semaphore:
+                    return await self._synthesize_bytes(line_text, turn_voice)
+
+            raw_segments = await asyncio.gather(
+                *[
+                    _synth_turn(line, speaker_voice_map.get(spk, default_voice))
+                    for spk, line in turns
+                ]
+            )
+            turn_audio_segments = [seg for seg in raw_segments if seg]
 
             if not turn_audio_segments:
                 logger.error("Failed to generate any audio segments for multi-character dialogue")

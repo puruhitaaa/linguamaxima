@@ -1,24 +1,11 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+
 import { useLanguagePair } from "../language-context";
-import { de } from "./dictionaries/de";
-import { en } from "./dictionaries/en";
-import { es } from "./dictionaries/es";
-import { fr } from "./dictionaries/fr";
-import { id } from "./dictionaries/id";
-import { ja } from "./dictionaries/ja";
-import { zh } from "./dictionaries/zh";
-import type { TranslationDictionary, TranslationKey } from "./types";
+import * as dictionaryLoader from "./dictionary-loader";
+import type { TranslationKey } from "./types";
 
 export * from "./types";
-
-export const DICTIONARIES: Record<string, TranslationDictionary> = {
-  de,
-  en,
-  es,
-  fr,
-  id,
-  ja,
-  zh,
-};
+export { DICTIONARIES, loadLocaleDictionary } from "./dictionary-loader";
 
 function getNestedValue(
   obj: Record<string, unknown>,
@@ -57,13 +44,15 @@ export function translate(
   locale = "en"
 ): string {
   const normalized = locale.toLowerCase().trim();
-  const dict = DICTIONARIES[normalized] || DICTIONARIES.en;
+  const dict =
+    dictionaryLoader.DICTIONARIES[normalized] ||
+    dictionaryLoader.DICTIONARIES.en;
   let text = getNestedValue(dict as unknown as Record<string, unknown>, key);
 
   // Fallback to English if key missing in dictionary
-  if (!text && dict !== DICTIONARIES.en) {
+  if (!text && dict !== dictionaryLoader.DICTIONARIES.en) {
     text = getNestedValue(
-      DICTIONARIES.en as unknown as Record<string, unknown>,
+      dictionaryLoader.DICTIONARIES.en as unknown as Record<string, unknown>,
       key
     );
   }
@@ -77,12 +66,17 @@ export function translate(
 
 export function translateCategory(slug: string, locale = "en"): string {
   const normalized = locale.toLowerCase().trim();
-  const dict = DICTIONARIES[normalized] || DICTIONARIES.en;
+  const dict =
+    dictionaryLoader.DICTIONARIES[normalized] ||
+    dictionaryLoader.DICTIONARIES.en;
   if (dict.categories && slug in dict.categories) {
     return dict.categories[slug];
   }
-  if (DICTIONARIES.en.categories && slug in DICTIONARIES.en.categories) {
-    return DICTIONARIES.en.categories[slug];
+  if (
+    dictionaryLoader.DICTIONARIES.en.categories &&
+    slug in dictionaryLoader.DICTIONARIES.en.categories
+  ) {
+    return dictionaryLoader.DICTIONARIES.en.categories[slug];
   }
   // Default format slug to Title Case
   return slug
@@ -93,18 +87,46 @@ export function translateCategory(slug: string, locale = "en"): string {
 
 export function useTranslation(explicitLangCode?: string) {
   const { originLanguage } = useLanguagePair();
-  const locale = explicitLangCode || originLanguage.code || "en";
+  const locale = dictionaryLoader.normalizeLocale(
+    explicitLangCode || originLanguage.code || "en"
+  );
+  const [loadedVersion, setLoadedVersion] = useState(0);
 
-  const t = (
-    key: TranslationKey,
-    params?: Record<string, string | number>
-  ): string => translate(key, params, locale);
+  useEffect(() => {
+    const listener = () => {
+      setLoadedVersion((v) => v + 1);
+    };
+    dictionaryLoader.dictionaryListeners.add(listener);
+    if (!dictionaryLoader.DICTIONARIES[locale]) {
+      void dictionaryLoader.loadLocaleDictionary(locale);
+    }
+    return () => {
+      dictionaryLoader.dictionaryListeners.delete(listener);
+    };
+  }, [locale]);
 
-  const tCategory = (slug: string): string => translateCategory(slug, locale);
+  const t = useCallback(
+    (key: TranslationKey, params?: Record<string, string | number>): string => {
+      void loadedVersion;
+      return translate(key, params, locale);
+    },
+    [locale, loadedVersion]
+  );
 
-  return {
-    currentLocale: locale,
-    t,
-    tCategory,
-  };
+  const tCategory = useCallback(
+    (slug: string): string => {
+      void loadedVersion;
+      return translateCategory(slug, locale);
+    },
+    [locale, loadedVersion]
+  );
+
+  return useMemo(
+    () => ({
+      currentLocale: locale,
+      t,
+      tCategory,
+    }),
+    [locale, t, tCategory]
+  );
 }

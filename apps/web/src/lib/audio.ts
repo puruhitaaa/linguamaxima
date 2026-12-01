@@ -13,7 +13,72 @@ export interface PlayPronunciationOptions {
   word?: string;
 }
 
+const MAX_TTS_CACHE_SIZE = 200;
+const ttsUrlCache = new Map<string, string>();
 let activeAudioElement: HTMLAudioElement | null = null;
+let playbackGeneration = 0;
+
+function setBoundedTtsCache(key: string, value: string): void {
+  if (ttsUrlCache.has(key)) {
+    ttsUrlCache.delete(key);
+  } else if (ttsUrlCache.size >= MAX_TTS_CACHE_SIZE) {
+    const oldestKey = ttsUrlCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      ttsUrlCache.delete(oldestKey);
+    }
+  }
+  ttsUrlCache.set(key, value);
+}
+
+async function resolveAudioMediaUrl(
+  url: string | null | undefined,
+  word: string | undefined,
+  languageCode: string
+): Promise<string> {
+  let mediaUrl = api.getMediaUrl(url ?? undefined);
+  const cacheKey = word ? `${languageCode}:${word}` : "";
+
+  if (!mediaUrl && cacheKey) {
+    mediaUrl = ttsUrlCache.get(cacheKey) ?? "";
+  }
+
+  if (!mediaUrl && word) {
+    try {
+      const res = await api.generateTTS(word, languageCode);
+      if (res.audio_url) {
+        mediaUrl = api.getMediaUrl(res.audio_url);
+        if (mediaUrl && cacheKey) {
+          setBoundedTtsCache(cacheKey, mediaUrl);
+        }
+      }
+    } catch {
+      // Backend TTS failed, fallback will be tried below
+    }
+  }
+
+  return mediaUrl;
+}
+
+function showAudioErrorToast(safeT: (key: TranslationKey) => string): void {
+  toast.error(safeT("audio.errorTitle"), {
+    description: safeT("audio.errorDesc"),
+    duration: 8000,
+    id: "audio-vpn-error",
+  });
+}
+
+function stopActiveAudio(): void {
+  if (!activeAudioElement) {
+    return;
+  }
+  try {
+    activeAudioElement.pause();
+    activeAudioElement.currentTime = 0;
+  } catch {
+    // Ignore pause errors
+  }
+  activeAudioElement = null;
+}
 
 export async function playPronunciationAudio(
   options: PlayPronunciationOptions
@@ -31,23 +96,17 @@ export async function playPronunciationAudio(
   const safeT: (key: TranslationKey) => string =
     typeof t === "function" ? t : String;
 
+  playbackGeneration += 1;
+  const currentGen = playbackGeneration;
   let hasStarted = false;
   let isCancelled = false;
+  const isStale = () => isCancelled || currentGen !== playbackGeneration;
 
-  // Stop any previously playing single pronunciation audio
-  if (activeAudioElement) {
-    try {
-      activeAudioElement.pause();
-      activeAudioElement.currentTime = 0;
-    } catch {
-      // Ignore pause errors
-    }
-    activeAudioElement = null;
-  }
+  stopActiveAudio();
 
   // 5-second timeout to warn user about VPN / Cloudflare WARP / DNS changes
   const timeoutId = setTimeout(() => {
-    if (!hasStarted && !isCancelled) {
+    if (!hasStarted && !isStale()) {
       toast.warning(safeT("audio.timeoutWarningTitle"), {
         description: safeT("audio.timeoutWarningDesc"),
         duration: 8000,
@@ -59,25 +118,20 @@ export async function playPronunciationAudio(
   const cleanup = () => {
     isCancelled = true;
     clearTimeout(timeoutId);
-    if (activeAudioElement) {
-      try {
-        activeAudioElement.pause();
-      } catch {
-        // Ignore
-      }
-      activeAudioElement = null;
-    }
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {
-        // Ignore
+    if (currentGen === playbackGeneration) {
+      stopActiveAudio();
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          // Ignore
+        }
       }
     }
   };
 
   const notifyStart = () => {
-    if (!hasStarted) {
+    if (!hasStarted && !isStale()) {
       hasStarted = true;
       clearTimeout(timeoutId);
       onStart?.();
@@ -86,55 +140,55 @@ export async function playPronunciationAudio(
 
   const notifyEnd = () => {
     clearTimeout(timeoutId);
-    if (activeAudioElement) {
+    if (currentGen === playbackGeneration && activeAudioElement) {
       activeAudioElement = null;
     }
     onEnd?.();
   };
 
   const trySpeechSynthesisFallback = (): boolean => {
-    if (word && typeof window !== "undefined" && "speechSynthesis" in window) {
-      try {
-        window.speechSynthesis.cancel();
-        const utterance = new SpeechSynthesisUtterance(word);
-        if (languageCode) {
-          utterance.lang = languageCode;
-        }
-        utterance.addEventListener("start", notifyStart, { once: true });
-        utterance.addEventListener("end", notifyEnd, { once: true });
-        utterance.addEventListener(
-          "error",
-          (e) => {
-            onError?.(e);
-            notifyEnd();
-          },
-          { once: true }
-        );
-        window.speechSynthesis.speak(utterance);
-        return true;
-      } catch {
-        // Speech synthesis failed
-      }
+    if (
+      !word ||
+      typeof window === "undefined" ||
+      !("speechSynthesis" in window)
+    ) {
+      return false;
     }
-    return false;
+    try {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(word);
+      if (languageCode) {
+        utterance.lang = languageCode;
+      }
+      utterance.addEventListener("start", notifyStart, { once: true });
+      utterance.addEventListener("end", notifyEnd, { once: true });
+      utterance.addEventListener(
+        "error",
+        (e) => {
+          onError?.(e);
+          notifyEnd();
+        },
+        { once: true }
+      );
+      window.speechSynthesis.speak(utterance);
+      return true;
+    } catch {
+      return false;
+    }
   };
 
-  let mediaUrl = api.getMediaUrl(url ?? undefined);
-
-  // If no direct URL provided, try generating TTS from backend
-  if (!mediaUrl && word) {
-    try {
-      const res = await api.generateTTS(word, languageCode);
-      if (res.audio_url) {
-        mediaUrl = api.getMediaUrl(res.audio_url);
-      }
-    } catch {
-      // Backend TTS failed, fallback will be tried below
+  const handleFallbackOrToast = (err: unknown) => {
+    if (!trySpeechSynthesisFallback()) {
+      showAudioErrorToast(safeT);
+      onError?.(err);
+      notifyEnd();
     }
-  }
+  };
 
-  if (isCancelled) {
-    cleanup();
+  const mediaUrl = await resolveAudioMediaUrl(url, word, languageCode);
+
+  if (isStale()) {
+    clearTimeout(timeoutId);
     return cleanup;
   }
 
@@ -142,52 +196,23 @@ export async function playPronunciationAudio(
     try {
       const audio = new Audio(mediaUrl);
       activeAudioElement = audio;
-
       audio.addEventListener("playing", notifyStart, { once: true });
       audio.addEventListener("ended", notifyEnd, { once: true });
       audio.addEventListener(
         "error",
-        () => {
-          if (!trySpeechSynthesisFallback()) {
-            toast.error(safeT("audio.errorTitle"), {
-              description: safeT("audio.errorDesc"),
-              duration: 8000,
-              id: "audio-vpn-error",
-            });
-            onError?.(new Error("Audio playback failed"));
-            notifyEnd();
-          }
-        },
+        () => handleFallbackOrToast(new Error("Audio playback failed")),
         { once: true }
       );
-
       await audio.play();
       notifyStart();
       return cleanup;
     } catch (error) {
-      if (!trySpeechSynthesisFallback()) {
-        toast.error(safeT("audio.errorTitle"), {
-          description: safeT("audio.errorDesc"),
-          duration: 8000,
-          id: "audio-vpn-error",
-        });
-        onError?.(error);
-        notifyEnd();
-      }
+      handleFallbackOrToast(error);
       return cleanup;
     }
   }
 
-  if (!trySpeechSynthesisFallback()) {
-    clearTimeout(timeoutId);
-    toast.error(safeT("audio.errorTitle"), {
-      description: safeT("audio.errorDesc"),
-      duration: 8000,
-      id: "audio-vpn-error",
-    });
-    onError?.(new Error("No audio source available"));
-    notifyEnd();
-  }
-
+  clearTimeout(timeoutId);
+  handleFallbackOrToast(new Error("No audio source available"));
   return cleanup;
 }

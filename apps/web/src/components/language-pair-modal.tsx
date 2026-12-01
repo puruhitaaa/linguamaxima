@@ -16,7 +16,7 @@ import {
   Search,
   Sparkles,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { useTranslation } from "../lib/i18n";
@@ -60,14 +60,17 @@ export function LanguagePairModal({
 
   const createPairMutation = useCreateLanguagePair();
 
-  // Keep synced when opened
-  const handleOpenChange = (nextOpen: boolean) => {
-    if (nextOpen) {
+  // Keep synced whenever modal opens
+  useEffect(() => {
+    if (open) {
       setSelectedOrigin(originLanguage);
       setSelectedTarget(targetLanguage);
       setSearch("");
       setActiveTab("target");
     }
+  }, [open, originLanguage, targetLanguage]);
+
+  const handleOpenChange = (nextOpen: boolean) => {
     onOpenChange(nextOpen);
   };
 
@@ -115,20 +118,20 @@ export function LanguagePairModal({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-h-[92dvh] sm:max-h-[90vh] overflow-y-auto sm:max-w-xl bg-neutral-950 border-neutral-800 text-neutral-100 p-4 sm:p-6 w-[calc(100%-1.5rem)] sm:w-full rounded-2xl sm:rounded-3xl">
+      <DialogContent className="max-h-[92dvh] sm:max-h-[90vh] overflow-y-auto sm:max-w-xl p-4 sm:p-6 w-[calc(100%-1.5rem)] sm:w-full rounded-2xl sm:rounded-3xl">
         <DialogHeader>
           <DialogTitle className="text-xl font-bold flex items-center gap-2">
-            <Globe className="size-5 text-sky-400" />
+            <Globe className="size-5 text-sky-600 dark:text-sky-400" />
             {t("modal.dialogTitle")}
           </DialogTitle>
-          <DialogDescription className="text-neutral-400 text-xs">
+          <DialogDescription className="text-xs">
             {t("modal.dialogDesc")}
           </DialogDescription>
         </DialogHeader>
 
         {/* Current Pair Selection Showcase */}
         <div
-          className="flex items-center justify-between gap-2 sm:gap-3 p-2.5 sm:p-4 rounded-2xl bg-neutral-900/80 border border-neutral-800 my-2"
+          className="flex items-center justify-between gap-2 sm:gap-3 p-2.5 sm:p-4 rounded-2xl bg-card border border-border my-2"
           role="tablist"
           aria-label="Language pair selection tabs"
         >
@@ -138,13 +141,13 @@ export function LanguagePairModal({
             role="tab"
             aria-selected={activeTab === "origin"}
             onClick={() => setActiveTab("origin")}
-            className={`flex-1 min-w-0 text-left p-2 sm:p-3 rounded-xl border transition-all ${
+            className={`flex-1 min-w-0 text-left p-2 sm:p-3 rounded-xl border transition-all cursor-pointer ${
               activeTab === "origin"
-                ? "bg-neutral-800 border-sky-500 shadow-md shadow-sky-500/10 ring-1 ring-sky-500"
-                : "bg-neutral-950/60 border-neutral-800 hover:border-neutral-700"
+                ? "bg-muted border-sky-500 shadow-md shadow-sky-500/10 ring-1 ring-sky-500"
+                : "bg-background/60 border-border hover:border-ring/50"
             }`}
           >
-            <span className="text-[10px] sm:text-xs uppercase font-bold tracking-wider text-neutral-400 block mb-1">
+            <span className="text-[10px] sm:text-xs uppercase font-bold tracking-wider text-muted-foreground block mb-1">
               {t("modal.iSpeak")}
             </span>
             <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
@@ -152,10 +155,10 @@ export function LanguagePairModal({
                 {getLanguageFlag(selectedOrigin.code)}
               </span>
               <div className="min-w-0 truncate">
-                <div className="font-bold text-xs sm:text-sm text-white truncate">
+                <div className="font-bold text-xs sm:text-sm text-foreground truncate">
                   {selectedOrigin.name}
                 </div>
-                <div className="text-[11px] sm:text-xs text-neutral-400 truncate">
+                <div className="text-[11px] sm:text-xs text-muted-foreground truncate">
                   {selectedOrigin.native_name || selectedOrigin.code}
                 </div>
               </div>
@@ -168,7 +171,7 @@ export function LanguagePairModal({
             onClick={handleSwap}
             title={t("modal.swapTooltip")}
             aria-label="Swap native and target languages"
-            className="p-2 sm:p-2.5 rounded-full bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-neutral-300 hover:text-white transition-all transform hover:scale-105 active:scale-95 shrink-0"
+            className="p-2 sm:p-2.5 rounded-full bg-muted hover:bg-muted/80 border border-border text-foreground transition-all transform hover:scale-105 active:scale-95 shrink-0 cursor-pointer"
           >
             <ArrowLeftRight className="size-3.5 sm:size-4" />
           </button>
@@ -179,13 +182,13 @@ export function LanguagePairModal({
             role="tab"
             aria-selected={activeTab === "target"}
             onClick={() => setActiveTab("target")}
-            className={`flex-1 min-w-0 text-left p-2 sm:p-3 rounded-xl border transition-all ${
+            className={`flex-1 min-w-0 text-left p-2 sm:p-3 rounded-xl border transition-all cursor-pointer ${
               activeTab === "target"
-                ? "bg-neutral-800 border-sky-500 shadow-md shadow-sky-500/10 ring-1 ring-sky-500"
-                : "bg-neutral-950/60 border-neutral-800 hover:border-neutral-700"
+                ? "bg-muted border-sky-500 shadow-md shadow-sky-500/10 ring-1 ring-sky-500"
+                : "bg-background/60 border-border hover:border-ring/50"
             }`}
           >
-            <span className="text-[10px] sm:text-xs uppercase font-bold tracking-wider text-neutral-400 block mb-1">
+            <span className="text-[10px] sm:text-xs uppercase font-bold tracking-wider text-muted-foreground block mb-1">
               {t("modal.iLearn")}
             </span>
             <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
@@ -193,13 +196,13 @@ export function LanguagePairModal({
                 {getLanguageFlag(selectedTarget.code)}
               </span>
               <div className="min-w-0 truncate">
-                <div className="font-bold text-xs sm:text-sm text-white flex items-center gap-1 min-w-0">
+                <div className="font-bold text-xs sm:text-sm text-foreground flex items-center gap-1 min-w-0">
                   <span className="truncate">{selectedTarget.name}</span>
-                  <span className="hidden sm:inline-block text-xs px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-400 font-bold shrink-0">
+                  <span className="hidden sm:inline-block text-xs px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-600 dark:text-sky-400 font-bold shrink-0">
                     {t("modal.targetBadge")}
                   </span>
                 </div>
-                <div className="text-[11px] sm:text-xs text-neutral-400 truncate">
+                <div className="text-[11px] sm:text-xs text-muted-foreground truncate">
                   {selectedTarget.native_name || selectedTarget.code}
                 </div>
               </div>
@@ -209,7 +212,7 @@ export function LanguagePairModal({
 
         {/* Validation Warning for Identical Pair */}
         {isSameLanguage && (
-          <div className="flex items-center gap-1.5 text-xs text-red-400 font-medium px-1">
+          <div className="flex items-center gap-1.5 text-xs text-rose-600 dark:text-rose-400 font-medium px-1">
             <AlertCircle className="size-3.5 shrink-0" />
             <span>{t("modal.sameLanguageError")}</span>
           </div>
@@ -217,8 +220,8 @@ export function LanguagePairModal({
 
         {/* Quick Presets */}
         <div className="space-y-2">
-          <span className="text-xs font-semibold text-neutral-400 flex items-center gap-1">
-            <Sparkles className="size-3 text-amber-400" />
+          <span className="text-xs font-semibold text-muted-foreground flex items-center gap-1">
+            <Sparkles className="size-3 text-amber-600 dark:text-amber-400" />
             {t("modal.popularPresets")}
           </span>
           <div className="flex flex-wrap gap-1.5">
@@ -241,10 +244,10 @@ export function LanguagePairModal({
                   key={`${p.origin}_${p.target}`}
                   type="button"
                   onClick={() => handleSelectPreset(p.origin, p.target)}
-                  className={`text-xs px-2.5 py-1 rounded-lg border font-medium transition-all ${
+                  className={`text-xs px-2.5 py-1 rounded-lg border font-medium transition-all cursor-pointer ${
                     isCurrent
-                      ? "bg-sky-500/20 border-sky-500/40 text-sky-300"
-                      : "bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-neutral-200 hover:bg-neutral-800"
+                      ? "bg-sky-500/20 border-sky-500/40 text-sky-600 dark:text-sky-300"
+                      : "bg-card border-border text-muted-foreground hover:text-foreground hover:bg-muted"
                   }`}
                 >
                   {getLanguageFlag(p.target)} {label}
@@ -255,22 +258,22 @@ export function LanguagePairModal({
         </div>
 
         {/* Language Selection Grid with Search */}
-        <div className="space-y-3 pt-2">
+        <div className="space-y-3 pt-2" role="tabpanel">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold text-neutral-300">
+            <span className="text-xs font-bold text-foreground/85">
               {activeTab === "origin"
                 ? t("modal.selectOriginTitle")
                 : t("modal.selectTargetTitle")}
             </span>
             <div className="relative w-36 sm:w-44 shrink-0">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-neutral-500" />
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
               <Input
                 type="text"
                 placeholder={t("modal.searchPlaceholder")}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 aria-label={t("modal.searchPlaceholder")}
-                className="h-8 pl-8 text-xs bg-neutral-900 border-neutral-800 rounded-lg text-neutral-200 placeholder:text-neutral-500"
+                className="h-8 pl-8 text-xs bg-card border-border rounded-lg"
               />
             </div>
           </div>
@@ -298,10 +301,10 @@ export function LanguagePairModal({
                       setSelectedTarget(lang);
                     }
                   }}
-                  className={`flex items-center justify-between p-2.5 rounded-xl border text-left transition-all ${
+                  className={`flex items-center justify-between p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                     isSelected
-                      ? "bg-sky-500/15 border-sky-500 text-white shadow-sm"
-                      : "bg-neutral-900/60 border-neutral-800/80 text-neutral-300 hover:bg-neutral-800 hover:text-white"
+                      ? "bg-sky-500/15 border-sky-500 text-foreground shadow-sm"
+                      : "bg-card/80 border-border text-foreground/80 hover:bg-muted hover:text-foreground"
                   }`}
                 >
                   <div className="flex items-center gap-2 truncate">
@@ -312,13 +315,13 @@ export function LanguagePairModal({
                       <div className="text-xs font-bold truncate">
                         {lang.name}
                       </div>
-                      <div className="text-xs text-neutral-400 truncate">
+                      <div className="text-xs text-muted-foreground truncate">
                         {lang.native_name}
                       </div>
                     </div>
                   </div>
                   {isSelected && (
-                    <Check className="size-3.5 text-sky-400 shrink-0 ml-1" />
+                    <Check className="size-3.5 text-sky-600 dark:text-sky-400 shrink-0 ml-1" />
                   )}
                 </button>
               );
@@ -331,7 +334,7 @@ export function LanguagePairModal({
             type="button"
             variant="outline"
             onClick={() => onOpenChange(false)}
-            className="border-neutral-800 text-neutral-300 hover:bg-neutral-900 text-xs"
+            className="text-xs cursor-pointer"
           >
             {t("modal.cancelBtn")}
           </Button>
@@ -339,7 +342,7 @@ export function LanguagePairModal({
             type="button"
             disabled={isSameLanguage || createPairMutation.isPending}
             onClick={handleApply}
-            className="bg-sky-500 hover:bg-sky-600 disabled:opacity-50 text-white font-semibold text-xs gap-1.5 shadow-md shadow-sky-500/20"
+            className="bg-sky-500 hover:bg-sky-600 disabled:opacity-50 text-white font-semibold text-xs gap-1.5 shadow-md shadow-sky-500/20 cursor-pointer"
           >
             <Check className="size-4" />
             {t("modal.applyBtn", { target: selectedTarget.name })}

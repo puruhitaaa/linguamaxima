@@ -1,5 +1,6 @@
 import { Toaster } from "@linguamaxima/ui/components/sonner";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 import {
   HeadContent,
   Outlet,
@@ -9,32 +10,15 @@ import {
 import { TanStackRouterDevtools } from "@tanstack/react-router-devtools";
 import { ThemeProvider } from "next-themes";
 
+import { GlobalModalsProvider } from "../components/global-modals";
 import Header from "../components/header";
 import { LanguagePairProvider, useLanguagePair } from "../lib/language-context";
+import { getQueryClient } from "../lib/query-client";
 
 import appCss from "../index.css?url";
 
-export type RouterAppContext = Record<string, never>;
-
-let browserQueryClient: QueryClient | undefined;
-
-function createQueryClient() {
-  return new QueryClient({
-    defaultOptions: {
-      queries: {
-        refetchOnWindowFocus: false,
-        staleTime: 1000 * 60 * 5, // 5 minutes
-      },
-    },
-  });
-}
-
-function getQueryClient() {
-  if (typeof window === "undefined") {
-    return createQueryClient();
-  }
-  browserQueryClient ??= createQueryClient();
-  return browserQueryClient;
+export interface RouterAppContext {
+  queryClient: QueryClient;
 }
 
 export const Route = createRootRouteWithContext<RouterAppContext>()({
@@ -70,19 +54,6 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
       {
         href: "/site.webmanifest",
         rel: "manifest",
-      },
-      {
-        href: "https://fonts.googleapis.com",
-        rel: "preconnect",
-      },
-      {
-        crossOrigin: "anonymous",
-        href: "https://fonts.gstatic.com",
-        rel: "preconnect",
-      },
-      {
-        href: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap",
-        rel: "stylesheet",
       },
       {
         href: appCss,
@@ -176,7 +147,8 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
 });
 
 function RootDocument() {
-  const queryClient = getQueryClient();
+  const routeContext = Route.useRouteContext();
+  const queryClient = routeContext?.queryClient ?? getQueryClient();
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -187,7 +159,9 @@ function RootDocument() {
         enableSystem
       >
         <LanguagePairProvider>
-          <DocumentShell />
+          <GlobalModalsProvider>
+            <DocumentShell />
+          </GlobalModalsProvider>
         </LanguagePairProvider>
       </ThemeProvider>
     </QueryClientProvider>
@@ -206,10 +180,19 @@ function DocumentShell() {
       <head>
         <HeadContent />
       </head>
-      <body className="min-h-screen bg-neutral-950 font-sans text-neutral-100 antialiased selection:bg-sky-500/30 selection:text-sky-200">
-        <div className="flex min-h-screen flex-col bg-neutral-950 text-neutral-100">
+      <body className="min-h-screen bg-background font-sans text-foreground antialiased selection:bg-primary/20 selection:text-primary">
+        <a
+          className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:font-semibold focus:text-primary-foreground focus:text-sm focus:shadow-lg"
+          href="#main-content"
+        >
+          Skip to main content
+        </a>
+        <div className="flex min-h-screen flex-col bg-background text-foreground">
           <Header />
-          <main className="flex-1 bg-neutral-950 text-neutral-100">
+          <main
+            className="flex-1 bg-background text-foreground"
+            id="main-content"
+          >
             <Outlet />
           </main>
         </div>

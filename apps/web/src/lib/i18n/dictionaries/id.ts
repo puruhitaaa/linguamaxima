@@ -203,6 +203,9 @@ export const id: TranslationDictionary = {
       "Anda telah menyelesaikan semua review flashcard untuk hari ini. Kerja bagus!",
     caughtUpTitle: "Semua Selesai!",
     clickToFlip: "Klik atau tekan Spasi untuk membalik",
+    confirmDeleteDescription:
+      "Apakah Anda yakin ingin menghapus kartu ini dari dek Anda? Tindakan ini tidak dapat dibatalkan.",
+    confirmDeleteTitle: "Hapus Flashcard?",
     dailyReview: "Review Harian",
     dueReviewTab: "Jatuh Tempo ({count})",
     easy: "Mudah",
@@ -496,6 +499,7 @@ export const id: TranslationDictionary = {
     purposeLabel: "Apa tujuan Anda mempelajari bahasa ini?",
     purposePlaceholder:
       "mis. Ausbildung, FSJ, Kuliah di Jerman, Wawancara kerja...",
+    retryCheckpoint: "Ulangi Checkpoint",
     saveAllFlashcards: "Simpan Semua ke Flashcards",
     searchPlaceholder: "Cari tujuan, sektor, atau kosakata target...",
     skipAndContinue: "Lewati & Pilih CEFR",

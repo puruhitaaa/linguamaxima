@@ -203,6 +203,9 @@ export const ja: TranslationDictionary = {
       "今日の復習カードはすべて完了しました。素晴らしいです！",
     caughtUpTitle: "すべて完了！",
     clickToFlip: "クリックまたはスペースでめくる",
+    confirmDeleteDescription:
+      "この単語カードをデッキから削除してもよろしいですか？この操作は取り消せません。",
+    confirmDeleteTitle: "単語カードを削除しますか？",
     dailyReview: "本日の復習",
     dueReviewTab: "復習対象 ({count})",
     easy: "簡単",
@@ -492,6 +495,7 @@ export const ja: TranslationDictionary = {
     pinnedBadge: "ピン留め",
     purposeLabel: "語学を学ぶ目的は何ですか？",
     purposePlaceholder: "例：Ausbildung、FSJ、大学留学、就職面接...",
+    retryCheckpoint: "チェックポイントをやり直す",
     saveAllFlashcards: "すべて単語カードに保存",
     searchPlaceholder: "目標・分野・単語を検索...",
     skipAndContinue: "スキップしてCEFRを選択",

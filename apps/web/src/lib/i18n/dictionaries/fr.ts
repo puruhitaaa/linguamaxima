@@ -206,6 +206,9 @@ export const fr: TranslationDictionary = {
       "Vous avez révisé toutes les cartes prévues pour aujourd'hui. Bravo !",
     caughtUpTitle: "Tout est à jour !",
     clickToFlip: "Cliquer ou Espace pour retourner",
+    confirmDeleteDescription:
+      "Voulez-vous vraiment supprimer cette carte de votre paquet ? Cette action est irréversible.",
+    confirmDeleteTitle: "Supprimer la carte ?",
     dailyReview: "Révision quotidienne",
     dueReviewTab: "À réviser ({count})",
     easy: "Facile",
@@ -503,6 +506,7 @@ export const fr: TranslationDictionary = {
     purposeLabel: "Quel est votre objectif d'apprentissage ?",
     purposePlaceholder:
       "ex. Ausbildung, FSJ, études universitaires, entretien...",
+    retryCheckpoint: "Recommencer le bilan",
     saveAllFlashcards: "Tout enregistrer en cartes",
     searchPlaceholder: "Rechercher objectifs, secteurs ou mots...",
     skipAndContinue: "Passer & choisir CECRL",

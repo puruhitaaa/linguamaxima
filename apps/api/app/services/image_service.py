@@ -4,6 +4,22 @@ import httpx
 
 from app.core.config import settings
 
+_image_client: httpx.AsyncClient | None = None
+
+
+def _get_image_client() -> httpx.AsyncClient:
+    global _image_client
+    if _image_client is None:
+        _image_client = httpx.AsyncClient(timeout=8.0)
+    return _image_client
+
+
+async def close_image_client() -> None:
+    global _image_client
+    if _image_client is not None:
+        await _image_client.aclose()
+        _image_client = None
+
 logger = logging.getLogger("linguamaxima.images")
 
 # Fallback curated theme images for categories when API key is not configured or fails
@@ -37,25 +53,35 @@ class ImageService:
 
         search_query = query if query else category_slug.replace("-", " ")
         try:
-            async with httpx.AsyncClient(timeout=8.0) as client:
-                res = await client.get(
-                    "https://pixabay.com/api/",
-                    params={
-                        "key": settings.pixabay_api_key,
-                        "q": search_query,
-                        "image_type": "photo",
-                        "orientation": "horizontal",
-                        "safesearch": "true",
-                        "per_page": 3,
-                    }
+            client = _get_image_client()
+            res = await client.get(
+                "https://pixabay.com/api/",
+                params={
+                    "key": settings.pixabay_api_key,
+                    "q": search_query,
+                    "image_type": "photo",
+                    "orientation": "horizontal",
+                    "safesearch": "true",
+                    "per_page": 3,
+                },
+            )
+            if res.status_code == 200:
+                data = res.json()
+                hits = data.get("hits", [])
+                if hits:
+                    return hits[0].get("webformatURL", fallback_url)
+            else:
+                logger.warning(
+                    "Pixabay image search returned status %s for '%s'",
+                    res.status_code,
+                    search_query,
                 )
-                if res.status_code == 200:
-                    data = res.json()
-                    hits = data.get("hits", [])
-                    if hits:
-                        return hits[0].get("webformatURL", fallback_url)
         except Exception as e:
-            logger.warning(f"Pixabay image search failed for '{search_query}': {e}")
+            logger.warning(
+                "Pixabay image search failed for '%s': %s",
+                search_query,
+                type(e).__name__,
+            )
 
         return fallback_url
 

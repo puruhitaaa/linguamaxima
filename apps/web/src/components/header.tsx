@@ -15,16 +15,17 @@ import {
   Sun,
 } from "lucide-react";
 import { useTheme } from "next-themes";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { useTranslation } from "../lib/i18n";
 import { useLanguagePair } from "../lib/language-context";
 import { useProgress } from "../lib/queries";
-import { GitHubIcon } from "../routes/about";
 import type { ProgressSummary } from "../types/api";
-import { GenerateStoryDialog } from "./generate-story-dialog";
-import { LanguagePairModal } from "./language-pair-modal";
-import { LearningJourneyModal } from "./learning-journey-modal";
+import { useGlobalModals } from "./global-modals";
+import { GitHubIcon } from "./icons";
+
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 function isPopoverCurrentlyOpen(menu: HTMLElement, supportsPopover: boolean) {
   if (supportsPopover) {
@@ -50,7 +51,7 @@ function useResponsiveHeaderLayout({
   innerRef: React.RefObject<HTMLDivElement | null>;
   menuRef: React.RefObject<HTMLUListElement | null>;
 }) {
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const header = headerRef.current;
     const inner = innerRef.current;
     const menu = menuRef.current;
@@ -152,11 +153,11 @@ function PopoverMenuExtras({
   streakBadgeText: string;
 }) {
   return (
-    <li className="site-menu-extras pt-2 mt-1 border-t border-neutral-800/80 space-y-2">
+    <li className="site-menu-extras pt-2 mt-1 border-t border-border space-y-2">
       {progress && (
         <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-orange-500/10 border border-orange-500/20 text-orange-400 text-xs font-bold flex-1 justify-center">
-            <Flame className="size-3.5 fill-orange-400 shrink-0" />
+          <div className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-orange-500/10 border border-orange-500/20 text-orange-600 dark:text-orange-400 text-xs font-bold flex-1 justify-center">
+            <Flame className="size-3.5 fill-orange-500 dark:fill-orange-400 shrink-0" />
             <span>{streakBadgeText}</span>
           </div>
           {progress.flashcards_due_today > 0 && (
@@ -164,7 +165,7 @@ function PopoverMenuExtras({
               to="/flashcards"
               onClick={onClose}
               title={dueTooltip}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-500/10 border border-sky-500/20 text-sky-400 text-xs font-bold hover:bg-sky-500/20 transition-colors flex-1 justify-center"
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-500/10 border border-sky-500/20 text-sky-600 dark:text-sky-400 text-xs font-bold hover:bg-sky-500/20 transition-colors flex-1 justify-center"
             >
               <Layers className="size-3.5 shrink-0" />
               <span>{dueBadgeText}</span>
@@ -177,9 +178,9 @@ function PopoverMenuExtras({
         target="_blank"
         rel="noopener noreferrer"
         onClick={onClose}
-        className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-neutral-300 hover:text-white hover:bg-neutral-900 border border-neutral-800/70 transition-colors min-h-[40px]"
+        className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-accent border border-border transition-colors min-h-[40px]"
       >
-        <GitHubIcon className="size-4 text-neutral-400 shrink-0" />
+        <GitHubIcon className="size-4 text-muted-foreground shrink-0" />
         <span>{githubTooltip}</span>
       </a>
     </li>
@@ -191,13 +192,14 @@ export default function Header() {
   const currentPath = routerState.location.pathname;
   const { t } = useTranslation();
   const { getLanguageFlag, originLanguage, targetLanguage } = useLanguagePair();
+  const { openGenerateStory, openLanguagePair, openLearningJourney } =
+    useGlobalModals();
   const { data: progress } = useProgress({
     origin_language_code: originLanguage.code,
     target_language_code: targetLanguage.code,
   });
   const { resolvedTheme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
-  const [isLangModalOpen, setIsLangModalOpen] = useState(false);
 
   const menuId = useId();
   const headerRef = useRef<HTMLElement>(null);
@@ -269,7 +271,7 @@ export default function Header() {
   return (
     <header
       ref={headerRef}
-      className="site-header sticky top-0 z-40 w-full border-b border-neutral-800/80 bg-neutral-950/90 backdrop-blur-md"
+      className="site-header sticky top-0 z-40 w-full border-b border-border bg-background/90 backdrop-blur-md"
     >
       <div
         ref={innerRef}
@@ -289,7 +291,7 @@ export default function Header() {
             width={32}
             height={32}
           />
-          <span className="hidden min-[400px]:inline font-extrabold text-sm sm:text-base tracking-tight text-white">
+          <span className="hidden min-[400px]:inline font-extrabold text-sm sm:text-base tracking-tight text-foreground">
             LinguaMaxima
           </span>
         </Link>
@@ -306,7 +308,7 @@ export default function Header() {
             aria-controls={menuId}
             aria-label="Menu"
             onClick={handleFallbackMenuToggle}
-            className="site-menu-button flex items-center justify-center size-9 rounded-xl bg-neutral-900 border border-neutral-800 text-neutral-300 hover:text-white hover:bg-neutral-800 transition-colors cursor-pointer shrink-0"
+            className="site-menu-button flex items-center justify-center size-9 rounded-xl bg-card border border-border text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer shrink-0"
           >
             <Menu className="size-5 shrink-0" aria-hidden="true" />
             <span className="sr-only">Menu</span>
@@ -315,7 +317,7 @@ export default function Header() {
           <ul
             ref={menuRef}
             id={menuId}
-            className="site-menu grid grid-cols-1 gap-1.5 rounded-2xl border border-neutral-800 bg-neutral-950/95 p-3 shadow-2xl backdrop-blur-xl"
+            className="site-menu grid grid-cols-1 gap-1.5 rounded-2xl border border-border bg-card/95 p-3 shadow-2xl backdrop-blur-xl"
           >
             {navLinks.map(({ icon: Icon, label, to }) => {
               const isActive =
@@ -326,10 +328,10 @@ export default function Header() {
                     to={to}
                     aria-current={isActive ? "page" : undefined}
                     onClick={closeMenuPopover}
-                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap border border-neutral-800/60 bg-neutral-900/60 text-neutral-300 hover:text-white hover:bg-neutral-900 transition-colors min-h-[42px]"
+                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap border border-border bg-muted/60 text-muted-foreground hover:text-foreground hover:bg-accent transition-colors min-h-[42px]"
                   >
                     <Icon
-                      className="site-menu-icon size-4 text-sky-400 shrink-0"
+                      className="site-menu-icon size-4 text-primary shrink-0"
                       aria-hidden="true"
                     />
                     <span>{label}</span>
@@ -357,19 +359,19 @@ export default function Header() {
           {/* Active Language Pair Badge */}
           <button
             type="button"
-            onClick={() => setIsLangModalOpen(true)}
-            className="flex items-center gap-1 px-2 sm:px-2.5 h-9 rounded-xl bg-neutral-900 border border-neutral-800 hover:border-sky-500/50 hover:bg-neutral-800/80 text-neutral-200 text-xs font-bold transition-colors cursor-pointer shrink-0"
+            onClick={openLanguagePair}
+            className="flex items-center gap-1 px-2 sm:px-2.5 h-9 rounded-xl bg-card border border-border hover:border-primary/50 hover:bg-accent text-foreground text-xs font-bold transition-colors cursor-pointer shrink-0"
             title={t("header.quickSwitcherTitle")}
             aria-label={`Language pair: ${originLanguage.name} to ${targetLanguage.name}. Click to change.`}
           >
             <span className="text-xs sm:text-sm" aria-hidden="true">
               {getLanguageFlag(originLanguage.code)}
             </span>
-            <span className="text-neutral-400 font-semibold text-[11px] sm:text-xs">
+            <span className="text-muted-foreground font-semibold text-[11px] sm:text-xs">
               {originLanguage.code.toUpperCase()}
             </span>
             <span
-              className="text-neutral-500 font-medium text-[11px]"
+              className="text-muted-foreground font-medium text-[11px]"
               aria-hidden="true"
             >
               →
@@ -377,7 +379,7 @@ export default function Header() {
             <span className="text-xs sm:text-sm" aria-hidden="true">
               {getLanguageFlag(targetLanguage.code)}
             </span>
-            <span className="text-white font-extrabold text-[11px] sm:text-xs">
+            <span className="text-foreground font-extrabold text-[11px] sm:text-xs">
               {targetLanguage.code.toUpperCase()}
             </span>
           </button>
@@ -386,12 +388,12 @@ export default function Header() {
           {progress && (
             <div className="hidden sm:flex items-center gap-1.5 shrink-0">
               <div
-                className="flex items-center gap-1 px-2 h-9 rounded-xl bg-orange-500/10 border border-orange-500/20 text-orange-400 text-xs font-bold shrink-0"
+                className="flex items-center gap-1 px-2 h-9 rounded-xl bg-orange-500/10 border border-orange-500/20 text-orange-600 dark:text-orange-400 text-xs font-bold shrink-0"
                 title={`${streakLabel} — ${t("header.streakTooltip")}`}
                 aria-label={streakLabel}
               >
                 <Flame
-                  className="size-3.5 fill-orange-400 shrink-0"
+                  className="size-3.5 fill-orange-500 dark:fill-orange-400 shrink-0"
                   aria-hidden="true"
                 />
                 <span>{progress.current_streak_days}</span>
@@ -400,7 +402,7 @@ export default function Header() {
               {progress.flashcards_due_today > 0 && (
                 <Link
                   to="/flashcards"
-                  className="flex items-center gap-1 px-2 h-9 rounded-xl bg-sky-500/10 border border-sky-500/20 text-sky-400 text-xs font-bold hover:bg-sky-500/20 transition-colors shrink-0"
+                  className="flex items-center gap-1 px-2 h-9 rounded-xl bg-sky-500/10 border border-sky-500/20 text-sky-600 dark:text-sky-400 text-xs font-bold hover:bg-sky-500/20 transition-colors shrink-0"
                   title={`${dueLabel} — ${t("header.dueTooltip")}`}
                   aria-label={dueLabel}
                 >
@@ -412,41 +414,35 @@ export default function Header() {
           )}
 
           {/* Learning Journey & Generate Story CTAs */}
-          <LearningJourneyModal
-            trigger={
-              <Button
-                variant="outline"
-                size="sm"
-                className="gap-1.5 bg-neutral-900 hover:bg-neutral-800 border-sky-500/40 text-sky-300 hover:text-white font-semibold px-2.5 sm:px-3 h-9 rounded-xl shrink-0 cursor-pointer"
-                title={t("header.newJourney")}
-                aria-label={t("header.newJourney")}
-              >
-                <Compass
-                  className="size-4 text-sky-400 shrink-0"
-                  aria-hidden="true"
-                />
-                <span className="hidden sm:inline whitespace-nowrap text-xs">
-                  {t("header.newJourney")}
-                </span>
-              </Button>
-            }
-          />
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={openLearningJourney}
+            className="gap-1.5 bg-card hover:bg-accent border-sky-500/40 text-sky-700 dark:text-sky-300 hover:text-foreground font-semibold px-2.5 sm:px-3 h-9 rounded-xl shrink-0 cursor-pointer"
+            title={t("header.newJourney")}
+            aria-label={t("header.newJourney")}
+          >
+            <Compass
+              className="size-4 text-sky-600 dark:text-sky-400 shrink-0"
+              aria-hidden="true"
+            />
+            <span className="hidden sm:inline whitespace-nowrap text-xs">
+              {t("header.newJourney")}
+            </span>
+          </Button>
 
-          <GenerateStoryDialog
-            trigger={
-              <Button
-                size="sm"
-                className="gap-1.5 bg-sky-500 hover:bg-sky-600 text-white shadow-sm font-semibold px-2.5 sm:px-3.5 h-9 rounded-xl shrink-0 cursor-pointer"
-                title={t("generator.triggerBtn")}
-                aria-label={t("generator.triggerBtn")}
-              >
-                <Sparkles className="size-4 shrink-0" aria-hidden="true" />
-                <span className="hidden sm:inline whitespace-nowrap text-xs">
-                  {t("generator.triggerBtn")}
-                </span>
-              </Button>
-            }
-          />
+          <Button
+            size="sm"
+            onClick={openGenerateStory}
+            className="gap-1.5 bg-sky-600 hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-600 text-white shadow-sm font-semibold px-2.5 sm:px-3.5 h-9 rounded-xl shrink-0 cursor-pointer"
+            title={t("generator.triggerBtn")}
+            aria-label={t("generator.triggerBtn")}
+          >
+            <Sparkles className="size-4 shrink-0" aria-hidden="true" />
+            <span className="hidden sm:inline whitespace-nowrap text-xs">
+              {t("generator.triggerBtn")}
+            </span>
+          </Button>
 
           {/* Theme Toggle */}
           <button
@@ -454,7 +450,7 @@ export default function Header() {
             onClick={() =>
               setTheme(resolvedTheme === "light" ? "dark" : "light")
             }
-            className="flex items-center justify-center size-9 rounded-xl bg-neutral-900 border border-neutral-800 text-neutral-400 hover:text-white hover:border-neutral-700 hover:bg-neutral-800/80 transition-colors cursor-pointer shrink-0"
+            className="flex items-center justify-center size-9 rounded-xl bg-card border border-border text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer shrink-0"
             title={
               mounted && resolvedTheme === "light"
                 ? "Switch to dark mode"
@@ -470,11 +466,6 @@ export default function Header() {
           </button>
         </div>
       </div>
-
-      <LanguagePairModal
-        open={isLangModalOpen}
-        onOpenChange={setIsLangModalOpen}
-      />
     </header>
   );
 }

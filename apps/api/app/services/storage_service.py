@@ -1,5 +1,7 @@
 import asyncio
 import logging
+import re
+from pathlib import Path
 
 import boto3
 from botocore.config import Config
@@ -8,6 +10,20 @@ from botocore.exceptions import ClientError
 from app.core.config import settings
 
 logger = logging.getLogger("linguamaxima.storage")
+_SAFE_FILENAME_RE = re.compile(r"^[a-zA-Z0-9._-]+$")
+
+
+def _safe_media_filename(filename: str) -> str:
+    candidate = Path(filename).name
+    if (
+        not candidate
+        or candidate in {".", ".."}
+        or "/" in filename
+        or "\\" in filename
+        or not _SAFE_FILENAME_RE.match(candidate)
+    ):
+        raise ValueError(f"Unsafe media filename: {filename!r}")
+    return candidate
 
 class StorageService:
     def __init__(self):
@@ -54,12 +70,13 @@ class StorageService:
         Checks if an audio file already exists in the configured storage.
         Returns the resolved URL if found, else None.
         """
+        safe_name = _safe_media_filename(filename)
         if self.backend in ("r2", "s3"):
             if not (settings.r2_account_id and settings.r2_access_key_id and settings.r2_secret_access_key):
                 logger.warning("R2 storage selected but credentials not fully set. Checking local disk...")
-                return self._check_local_exists(filename)
+                return self._check_local_exists(safe_name)
 
-            key = f"audio/{filename}"
+            key = f"audio/{safe_name}"
             try:
                 def _check_r2():
                     client = self._get_s3_client()
@@ -78,12 +95,21 @@ class StorageService:
 
             return None
 
-        return self._check_local_exists(filename)
+        return self._check_local_exists(safe_name)
+
+    def _resolve_local_audio_path(self, filename: str) -> Path:
+        safe_name = _safe_media_filename(filename)
+        base_dir = settings.audio_dir.resolve()
+        file_path = (base_dir / safe_name).resolve()
+        if not file_path.is_relative_to(base_dir):
+            raise ValueError(f"Path traversal attempt rejected: {filename!r}")
+        return file_path
 
     def _check_local_exists(self, filename: str) -> str | None:
-        file_path = settings.audio_dir / filename
+        safe_name = _safe_media_filename(filename)
+        file_path = self._resolve_local_audio_path(safe_name)
         if file_path.exists() and file_path.stat().st_size > 0:
-            return f"/api/v1/media/audio/{filename}"
+            return f"/api/v1/media/audio/{safe_name}"
         return None
 
     async def upload_audio(
@@ -99,12 +125,13 @@ class StorageService:
         if not data:
             return None
 
+        safe_name = _safe_media_filename(filename)
         if self.backend in ("r2", "s3"):
             if not (settings.r2_account_id and settings.r2_access_key_id and settings.r2_secret_access_key):
                 logger.error("Cannot upload to R2: R2 credentials missing in configuration.")
-                return await self._save_local_audio(filename, data)
+                return await self._save_local_audio(safe_name, data)
 
-            key = f"audio/{filename}"
+            key = f"audio/{safe_name}"
             try:
                 def _upload_to_r2():
                     client = self._get_s3_client()
@@ -113,6 +140,7 @@ class StorageService:
                         Key=key,
                         Body=data,
                         ContentType=content_type,
+                        CacheControl="public, max-age=31536000, immutable",
                     )
 
                 await asyncio.to_thread(_upload_to_r2)
@@ -122,14 +150,15 @@ class StorageService:
             except Exception as e:
                 logger.error(f"Failed uploading audio to Cloudflare R2: {e}")
                 # Fallback to local if possible
-                return await self._save_local_audio(filename, data)
+                return await self._save_local_audio(safe_name, data)
 
-        return await self._save_local_audio(filename, data)
+        return await self._save_local_audio(safe_name, data)
 
     async def _save_local_audio(self, filename: str, data: bytes) -> str | None:
         try:
+            safe_name = _safe_media_filename(filename)
             settings.audio_dir.mkdir(parents=True, exist_ok=True)
-            file_path = settings.audio_dir / filename
+            file_path = self._resolve_local_audio_path(safe_name)
 
             def _write():
                 with open(file_path, "wb") as f:
@@ -137,7 +166,7 @@ class StorageService:
 
             await asyncio.to_thread(_write)
             logger.info(f"Saved audio locally: {file_path}")
-            return f"/api/v1/media/audio/{filename}"
+            return f"/api/v1/media/audio/{safe_name}"
         except Exception as e:
             logger.error(f"Failed saving audio locally to {filename}: {e}")
             return None

@@ -1,6 +1,5 @@
 import logging
 from collections.abc import AsyncGenerator
-from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import (
@@ -12,7 +11,7 @@ from sqlalchemy.ext.asyncio import (
 from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy.pool import NullPool
 
-from app.core.config import settings
+from app.core.config import Settings, settings
 
 logger = logging.getLogger("linguamaxima.database")
 
@@ -25,41 +24,15 @@ _using_sqlite_fallback: bool = False
 
 
 def normalize_db_url(url: str) -> str:
-    if not url:
-        return url
-    if url.startswith("postgres://"):
-        url = url.replace("postgres://", "postgresql+asyncpg://", 1)
-    elif url.startswith("postgresql://") and not url.startswith("postgresql+"):
-        url = url.replace("postgresql://", "postgresql+asyncpg://", 1)
-    elif url.startswith("sqlite://") and not url.startswith("sqlite+"):
-        url = url.replace("sqlite://", "sqlite+aiosqlite://", 1)
+    clean_url, _ = Settings.extract_asyncpg_ssl_config(url)
+    return clean_url
 
-    if "asyncpg" in url and "?" in url:
-        parsed = urlparse(url)
-        if parsed.query:
-            query_params = parse_qs(parsed.query)
-            clean_params = {}
-            for k, val in query_params.items():
-                if k == "sslmode":
-                    mode = val[0] if isinstance(val, list) and val else str(val)
-                    if mode in ("require", "verify-ca", "verify-full", "prefer"):
-                        clean_params["ssl"] = ["require"]
-                elif k == "ssl":
-                    clean_params["ssl"] = val
-                elif k in {"channel_binding", "target_session_attrs", "gssencmode"}:
-                    continue
-                else:
-                    clean_params[k] = val
-            new_query = urlencode(clean_params, doseq=True)
-            url = urlunparse(parsed._replace(query=new_query))
-
-    return url
 
 def create_engine_instance(url: str) -> AsyncEngine:
-    url = normalize_db_url(url)
-    if url.startswith("sqlite"):
+    clean_url, ssl_args = Settings.extract_asyncpg_ssl_config(url)
+    if clean_url.startswith("sqlite"):
         return create_async_engine(
-            url,
+            clean_url,
             echo=settings.debug,
             connect_args={"check_same_thread": False},
         )
@@ -68,24 +41,28 @@ def create_engine_instance(url: str) -> AsyncEngine:
     # to avoid holding persistent connections across stateless function invocations
     if settings.is_serverless or settings.db_use_null_pool:
         logger.info("Initializing PostgreSQL engine with NullPool for serverless execution.")
+        connect_args: dict[str, object] = {
+            "statement_cache_size": 0,
+            "prepared_statement_cache_size": 0,
+            **ssl_args,
+        }
         return create_async_engine(
-            url,
+            clean_url,
             echo=settings.debug,
             poolclass=NullPool,
             pool_pre_ping=True,
-            connect_args={
-                "statement_cache_size": 0,
-                "prepared_statement_cache_size": 0,
-            },
+            connect_args=connect_args,
         )
 
-    return create_async_engine(
-        url,
-        echo=settings.debug,
-        pool_size=settings.db_pool_size,
-        max_overflow=settings.db_max_overflow,
-        pool_pre_ping=True,
-    )
+    engine_kwargs: dict[str, object] = {
+        "echo": settings.debug,
+        "pool_size": settings.db_pool_size,
+        "max_overflow": settings.db_max_overflow,
+        "pool_pre_ping": True,
+    }
+    if ssl_args:
+        engine_kwargs["connect_args"] = ssl_args
+    return create_async_engine(clean_url, **engine_kwargs)
 
 def get_engine() -> AsyncEngine:
     global _engine
@@ -111,6 +88,8 @@ def switch_to_sqlite():
     global _engine, _session_maker, _using_sqlite_fallback
     if not _using_sqlite_fallback:
         logger.warning(f"Switching database engine to SQLite fallback: {settings.sqlite_fallback_url}")
+        if _engine is not None:
+            _engine.sync_engine.dispose()
         _using_sqlite_fallback = True
         _engine = create_engine_instance(settings.sqlite_fallback_url)
         _session_maker = async_sessionmaker(
@@ -121,20 +100,28 @@ def switch_to_sqlite():
             expire_on_commit=False,
         )
 
-async def check_db_health() -> bool:
+
+async def check_db_health(
+    session: AsyncSession | None = None,
+    *,
+    allow_fallback: bool = False,
+) -> bool:
     try:
-        session_maker = get_session_maker()
-        async with session_maker() as session:
+        if session is not None:
             result = await session.execute(text("SELECT 1"))
             return result.scalar() == 1
+        session_maker = get_session_maker()
+        async with session_maker() as local_session:
+            result = await local_session.execute(text("SELECT 1"))
+            return result.scalar() == 1
     except Exception as e:
-        logger.warning(f"Primary DB connection check failed: {e}")
-        if settings.use_sqlite_fallback and not _using_sqlite_fallback:
+        logger.warning(f"Database health check failed: {e}")
+        if allow_fallback and settings.use_sqlite_fallback and not _using_sqlite_fallback:
             switch_to_sqlite()
             try:
                 session_maker = get_session_maker()
-                async with session_maker() as session:
-                    result = await session.execute(text("SELECT 1"))
+                async with session_maker() as local_session:
+                    result = await local_session.execute(text("SELECT 1"))
                     return result.scalar() == 1
             except Exception as e2:
                 logger.error(f"Fallback DB check failed: {e2}")

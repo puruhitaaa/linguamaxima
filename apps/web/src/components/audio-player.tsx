@@ -200,6 +200,15 @@ export function AudioPlayer({
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
   const speedRef = useRef(1);
   const pendingSeekRef = useRef<number | null>(null);
+  const onTimeUpdateRef = useRef(onTimeUpdate);
+  const onPlayStateChangeRef = useRef(onPlayStateChange);
+  const onDurationChangeRef = useRef(onDurationChange);
+  const tRef = useRef(t);
+
+  onTimeUpdateRef.current = onTimeUpdate;
+  onPlayStateChangeRef.current = onPlayStateChange;
+  onDurationChangeRef.current = onDurationChange;
+  tRef.current = t;
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -249,7 +258,7 @@ export function AudioPlayer({
 
     const handleTimeUpdate = () => {
       setCurrentTime(audio.currentTime);
-      onTimeUpdate?.(audio.currentTime);
+      onTimeUpdateRef.current?.(audio.currentTime);
     };
     const handleLoadedMetadata = () => {
       audio.playbackRate = speedRef.current;
@@ -260,24 +269,24 @@ export function AudioPlayer({
       }
       setDuration(audio.duration);
       setIsLoading(false);
-      onDurationChange?.(audio.duration);
+      onDurationChangeRef.current?.(audio.duration);
     };
     const handlePlaying = () => {
       audio.playbackRate = speedRef.current;
       setIsPlaying(true);
       setIsLoading(false);
       clearTimeoutTimer();
-      onPlayStateChange?.(true);
+      onPlayStateChangeRef.current?.(true);
     };
     const handlePause = () => {
       setIsPlaying(false);
       clearTimeoutTimer();
-      onPlayStateChange?.(false);
+      onPlayStateChangeRef.current?.(false);
     };
     const handleEnded = () => {
       setIsPlaying(false);
       clearTimeoutTimer();
-      onPlayStateChange?.(false);
+      onPlayStateChangeRef.current?.(false);
     };
     const handleWaiting = () => {
       setIsLoading(true);
@@ -290,10 +299,10 @@ export function AudioPlayer({
       setIsPlaying(false);
       setIsLoading(false);
       clearTimeoutTimer();
-      onPlayStateChange?.(false);
+      onPlayStateChangeRef.current?.(false);
       setShowVpnHint(true);
-      toast.error(t("audio.errorTitle"), {
-        description: t("audio.errorDesc"),
+      toast.error(tRef.current("audio.errorTitle"), {
+        description: tRef.current("audio.errorDesc"),
         duration: 8000,
         id: "story-audio-error",
       });
@@ -318,14 +327,7 @@ export function AudioPlayer({
       audio.removeEventListener("canplay", handleCanPlay);
       audio.removeEventListener("error", handleError);
     };
-  }, [
-    clearTimeoutTimer,
-    onDurationChange,
-    onPlayStateChange,
-    onTimeUpdate,
-    startTimeoutTimer,
-    t,
-  ]);
+  }, [clearTimeoutTimer, startTimeoutTimer]);
 
   const togglePlay = useCallback(async () => {
     const audio = audioRef.current;
@@ -485,11 +487,18 @@ export function AudioPlayer({
 
   const rewind5s = useCallback(() => {
     if (audioRef.current) {
-      const next = Math.max(0, currentTime - 5);
+      const next = Math.max(0, (audioRef.current.currentTime || 0) - 5);
       audioRef.current.currentTime = next;
       setCurrentTime(next);
     }
-  }, [currentTime]);
+  }, []);
+
+  const togglePlayRef = useRef(togglePlay);
+  const toggleMuteRef = useRef(toggleMute);
+  const rewind5sRef = useRef(rewind5s);
+  togglePlayRef.current = togglePlay;
+  toggleMuteRef.current = toggleMute;
+  rewind5sRef.current = rewind5s;
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -501,26 +510,31 @@ export function AudioPlayer({
         target instanceof HTMLButtonElement ||
         target instanceof HTMLAnchorElement ||
         (target instanceof HTMLElement &&
-          (target.isContentEditable || target.closest("[role='slider']")))
+          (target.isContentEditable ||
+            Boolean(
+              target.closest(
+                "[role='slider'], [role='dialog'], [role='alertdialog'], [aria-modal='true']"
+              )
+            )))
       ) {
         return;
       }
 
       if (e.code === "Space") {
         e.preventDefault();
-        togglePlay();
+        void togglePlayRef.current();
       } else if (e.key === "m" || e.key === "M") {
         e.preventDefault();
-        toggleMute();
+        toggleMuteRef.current();
       } else if (e.key === "j" || e.key === "J") {
         e.preventDefault();
-        rewind5s();
+        rewind5sRef.current();
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [togglePlay, toggleMute, rewind5s]);
+  }, []);
 
   if (!activeAudioUrl && !storyContent) {
     return null;
@@ -539,14 +553,14 @@ export function AudioPlayer({
   return (
     <section
       aria-label="Story audio narration"
-      className="w-full bg-neutral-900/90 backdrop-blur-md border border-neutral-800 rounded-2xl p-4 flex flex-col gap-3 shadow-xl"
+      className="w-full bg-card/90 backdrop-blur-md border border-border rounded-2xl p-4 flex flex-col gap-3 shadow-xl"
     >
       <audio
         ref={audioRef}
         src={activeAudioUrl || undefined}
         preload="metadata"
       >
-        <track kind="captions" src="" label="Subtitles" />
+        <track kind="captions" label="Synchronized transcript" />
       </audio>
 
       <div className="flex items-center justify-between gap-3">
@@ -558,7 +572,7 @@ export function AudioPlayer({
             onClick={togglePlay}
             aria-label={isPlaying ? t("audio.pause") : t("audio.play")}
             title={isPlaying ? t("audio.pause") : t("audio.play")}
-            className="rounded-full size-11 p-0 bg-sky-500 hover:bg-sky-600 text-white shrink-0 shadow-md transition-transform active:scale-95 cursor-pointer"
+            className="rounded-full size-11 p-0 bg-sky-600 hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-600 text-white shrink-0 shadow-md transition-transform active:scale-95 cursor-pointer"
           >
             {renderPlayIcon()}
           </Button>
@@ -571,7 +585,7 @@ export function AudioPlayer({
             onClick={rewind5s}
             aria-label={t("audio.rewindTooltip")}
             title={t("audio.rewindTooltip")}
-            className="size-11 p-0 text-neutral-400 hover:text-white hover:bg-neutral-800 rounded-xl cursor-pointer"
+            className="size-11 p-0 text-muted-foreground hover:text-foreground hover:bg-accent rounded-xl cursor-pointer"
           >
             <RotateCcw className="size-4" />
           </Button>
@@ -584,7 +598,7 @@ export function AudioPlayer({
             onClick={cycleSpeed}
             aria-label={`Playback speed: ${speed}x`}
             title={t("audio.speed")}
-            className="h-11 px-3 text-xs font-bold rounded-xl border-neutral-700 bg-neutral-800/90 text-neutral-200 hover:bg-neutral-700 hover:text-white cursor-pointer"
+            className="h-11 px-3 text-xs font-bold rounded-xl border-border bg-card text-foreground hover:bg-accent cursor-pointer"
           >
             {speed}x
           </Button>
@@ -599,13 +613,13 @@ export function AudioPlayer({
         />
 
         {storyTitle && (
-          <div className="hidden lg:block text-xs font-semibold text-neutral-300 truncate max-w-[200px]">
+          <div className="hidden lg:block text-xs font-semibold text-foreground truncate max-w-[200px]">
             {storyTitle}
           </div>
         )}
 
         <div className="flex items-center gap-2.5">
-          <span className="text-xs font-mono font-medium text-neutral-400">
+          <span className="text-xs font-mono font-medium text-muted-foreground">
             {formatTime(currentTime)} / {formatTime(duration)}
           </span>
 
@@ -617,10 +631,10 @@ export function AudioPlayer({
             onClick={toggleMute}
             aria-label={isMuted ? t("audio.unmute") : t("audio.mute")}
             title={isMuted ? t("audio.unmute") : t("audio.mute")}
-            className="size-11 p-0 text-neutral-400 hover:text-white hover:bg-neutral-800 rounded-xl cursor-pointer"
+            className="size-11 p-0 text-muted-foreground hover:text-foreground hover:bg-accent rounded-xl cursor-pointer"
           >
             {isMuted ? (
-              <VolumeX className="size-5 text-rose-400" />
+              <VolumeX className="size-5 text-rose-500 dark:text-rose-400" />
             ) : (
               <Volume2 className="size-5" />
             )}

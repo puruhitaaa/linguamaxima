@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import asc, desc, exists, or_, select
+from sqlalchemy import asc, case, delete, desc, exists, func, or_, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
@@ -14,6 +15,7 @@ from app.models import (
     Language,
     LanguagePair,
     LearningJourney,
+    Story,
 )
 from app.schemas import (
     ClarificationAnswerItem,
@@ -120,6 +122,20 @@ class JourneyRepository:
         await session.commit()
         return await self.get_journey_by_id(session, journey.id)
 
+    async def get_journey_header(
+        self, session: AsyncSession, journey_id: int
+    ) -> LearningJourney | None:
+        stmt = (
+            select(LearningJourney)
+            .where(LearningJourney.id == journey_id)
+            .options(
+                joinedload(LearningJourney.language_pair).joinedload(LanguagePair.origin_language),
+                joinedload(LearningJourney.language_pair).joinedload(LanguagePair.target_language),
+            )
+        )
+        res = await session.execute(stmt)
+        return res.scalar_one_or_none()
+
     async def get_journey_by_id(
         self, session: AsyncSession, journey_id: int
     ) -> LearningJourney | None:
@@ -132,13 +148,78 @@ class JourneyRepository:
                 selectinload(LearningJourney.phases)
                 .selectinload(JourneyPhase.steps)
                 .selectinload(JourneyStep.vocabularies),
-                selectinload(LearningJourney.phases)
-                .selectinload(JourneyPhase.steps)
-                .joinedload(JourneyStep.story),
             )
         )
         res = await session.execute(stmt)
         return res.scalar_one_or_none()
+
+    async def get_journey_metrics_map(
+        self, session: AsyncSession, journey_ids: list[int]
+    ) -> dict[int, dict]:
+        if not journey_ids:
+            return {}
+
+        metrics: dict[int, dict] = {
+            jid: {
+                "total_steps": 0,
+                "completed_steps": 0,
+                "progress_percentage": 0,
+                "total_vocab_count": 0,
+                "mastered_vocab_count": 0,
+                "next_step_id": None,
+                "next_step_title": None,
+            }
+            for jid in journey_ids
+        }
+
+        step_rows = (
+            await session.execute(
+                select(
+                    JourneyStep.journey_id,
+                    JourneyStep.id,
+                    JourneyStep.title,
+                    JourneyStep.is_completed,
+                )
+                .join(JourneyPhase, JourneyPhase.id == JourneyStep.phase_id)
+                .where(JourneyStep.journey_id.in_(journey_ids))
+                .order_by(JourneyPhase.phase_number, JourneyStep.step_order, JourneyStep.id)
+            )
+        ).all()
+
+        for jid, step_id, step_title, is_completed in step_rows:
+            entry = metrics[jid]
+            entry["total_steps"] += 1
+            if is_completed:
+                entry["completed_steps"] += 1
+            elif entry["next_step_id"] is None:
+                entry["next_step_id"] = step_id
+                entry["next_step_title"] = step_title
+
+        for entry in metrics.values():
+            total = entry["total_steps"]
+            if total > 0:
+                entry["progress_percentage"] = int(
+                    round((entry["completed_steps"] / total) * 100)
+                )
+
+        vocab_rows = (
+            await session.execute(
+                select(
+                    JourneyVocabulary.journey_id,
+                    func.count(JourneyVocabulary.id),
+                    func.sum(case((JourneyVocabulary.is_mastered.is_(True), 1), else_=0)),
+                )
+                .where(JourneyVocabulary.journey_id.in_(journey_ids))
+                .group_by(JourneyVocabulary.journey_id)
+            )
+        ).all()
+
+        for jid, total_v, mastered_v in vocab_rows:
+            entry = metrics[jid]
+            entry["total_vocab_count"] = int(total_v or 0)
+            entry["mastered_vocab_count"] = int(mastered_v or 0)
+
+        return metrics
 
     async def list_journeys(
         self,
@@ -150,30 +231,35 @@ class JourneyRepository:
         status: JourneyStatus | None = None,
         is_pinned: bool | None = None,
         sort_by: str = "recent",
-    ) -> list[LearningJourney]:
+        page: int = 1,
+        limit: int = 50,
+    ) -> tuple[list[LearningJourney], int, dict[int, dict]]:
         stmt = select(LearningJourney).options(
             joinedload(LearningJourney.language_pair).joinedload(LanguagePair.origin_language),
             joinedload(LearningJourney.language_pair).joinedload(LanguagePair.target_language),
-            selectinload(LearningJourney.phases)
-            .selectinload(JourneyPhase.steps)
-            .selectinload(JourneyStep.vocabularies),
         )
 
         if search and search.strip():
-            term = f"%{search.strip()}%"
+            raw_term = (
+                search.strip()
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+            )
+            term = f"%{raw_term}%"
             vocab_match = exists().where(
                 (JourneyVocabulary.journey_id == LearningJourney.id)
                 & (
-                    JourneyVocabulary.word.ilike(term)
-                    | JourneyVocabulary.translation.ilike(term)
+                    JourneyVocabulary.word.ilike(term, escape="\\")
+                    | JourneyVocabulary.translation.ilike(term, escape="\\")
                 )
             )
             stmt = stmt.where(
                 or_(
-                    LearningJourney.title.ilike(term),
-                    LearningJourney.purpose_input.ilike(term),
-                    LearningJourney.sector_tag.ilike(term),
-                    LearningJourney.summary.ilike(term),
+                    LearningJourney.title.ilike(term, escape="\\"),
+                    LearningJourney.purpose_input.ilike(term, escape="\\"),
+                    LearningJourney.sector_tag.ilike(term, escape="\\"),
+                    LearningJourney.summary.ilike(term, escape="\\"),
                     vocab_match,
                 )
             )
@@ -198,40 +284,55 @@ class JourneyRepository:
                 )
             )
 
-        if sort_by == "newest":
-            stmt = stmt.order_by(desc(LearningJourney.created_at), desc(LearningJourney.id))
-        elif sort_by == "oldest":
-            stmt = stmt.order_by(asc(LearningJourney.created_at), asc(LearningJourney.id))
-        elif sort_by == "title_asc":
-            stmt = stmt.order_by(asc(LearningJourney.title))
-        else:
-            stmt = stmt.order_by(desc(LearningJourney.last_accessed_at), desc(LearningJourney.id))
-
-        res = await session.execute(stmt)
-        journeys = list(res.scalars().unique().all())
-
-        # Python-side deterministic sorts for derived metrics (progress %, CEFR order)
-        if sort_by == "progress_desc":
-            journeys.sort(
-                key=lambda j: (
-                    (j.completed_steps / j.total_steps) if j.total_steps > 0 else 0.0,
-                    j.last_accessed_at or j.created_at,
-                ),
-                reverse=True,
-            )
-        elif sort_by == "progress_asc":
-            journeys.sort(
-                key=lambda j: (
-                    (j.completed_steps / j.total_steps) if j.total_steps > 0 else 0.0,
-                    -(j.id),
+        offset = (page - 1) * limit
+        if sort_by in {"progress_desc", "progress_asc", "level_asc", "level_desc"}:
+            res = await session.execute(stmt)
+            all_journeys = list(res.scalars().unique().all())
+            if sort_by == "progress_desc":
+                all_journeys.sort(
+                    key=lambda j: (
+                        (j.completed_steps / j.total_steps) if j.total_steps > 0 else 0.0,
+                        j.last_accessed_at or j.created_at,
+                    ),
+                    reverse=True,
                 )
-            )
-        elif sort_by == "level_asc":
-            journeys.sort(key=lambda j: (CEFR_ORDER.get(j.cefr_level, 99), j.title.lower()))
-        elif sort_by == "level_desc":
-            journeys.sort(key=lambda j: (-CEFR_ORDER.get(j.cefr_level, 0), j.title.lower()))
+            elif sort_by == "progress_asc":
+                all_journeys.sort(
+                    key=lambda j: (
+                        (j.completed_steps / j.total_steps) if j.total_steps > 0 else 0.0,
+                        -(j.id),
+                    )
+                )
+            elif sort_by == "level_asc":
+                all_journeys.sort(
+                    key=lambda j: (CEFR_ORDER.get(j.cefr_level, 99), j.title.lower())
+                )
+            elif sort_by == "level_desc":
+                all_journeys.sort(
+                    key=lambda j: (-CEFR_ORDER.get(j.cefr_level, 0), j.title.lower())
+                )
+            total = len(all_journeys)
+            journeys = all_journeys[offset : offset + limit]
+        else:
+            count_stmt = select(func.count()).select_from(stmt.subquery())
+            total = (await session.execute(count_stmt)).scalar() or 0
+            if sort_by == "newest":
+                stmt = stmt.order_by(desc(LearningJourney.created_at), desc(LearningJourney.id))
+            elif sort_by == "oldest":
+                stmt = stmt.order_by(asc(LearningJourney.created_at), asc(LearningJourney.id))
+            elif sort_by == "title_asc":
+                stmt = stmt.order_by(asc(LearningJourney.title))
+            else:
+                stmt = stmt.order_by(
+                    desc(LearningJourney.last_accessed_at), desc(LearningJourney.id)
+                )
+            res = await session.execute(stmt.offset(offset).limit(limit))
+            journeys = list(res.scalars().unique().all())
 
-        return journeys
+        metrics_map = await self.get_journey_metrics_map(
+            session, [j.id for j in journeys]
+        )
+        return journeys, total, metrics_map
 
     async def get_saved_flashcard_vocab_ids(
         self, session: AsyncSession, journey_id: int | None = None
@@ -267,8 +368,138 @@ class JourneyRepository:
     async def delete_journey(
         self, session: AsyncSession, journey: LearningJourney
     ) -> None:
+        story_ids = list(
+            (
+                await session.execute(
+                    select(JourneyStep.story_id).where(
+                        JourneyStep.journey_id == journey.id,
+                        JourneyStep.story_id.isnot(None),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        # Explicitly decouple saved flashcards before deleting journey_vocabularies so snapshots survive across all DB engines
+        vocab_ids_subq = select(JourneyVocabulary.id).where(
+            JourneyVocabulary.journey_id == journey.id
+        )
+        await session.execute(
+            update(Flashcard)
+            .where(Flashcard.journey_vocabulary_id.in_(vocab_ids_subq))
+            .values(journey_vocabulary_id=None)
+        )
         await session.delete(journey)
+        await session.flush()
+
+        # Remove orphaned journey-only stories after journey deletion (flashcards already keep snapshots)
+        clean_story_ids = [sid for sid in story_ids if sid is not None]
+        if clean_story_ids:
+            referenced = set(
+                (
+                    await session.execute(
+                        select(JourneyStep.story_id).where(
+                            JourneyStep.story_id.in_(clean_story_ids)
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            orphan_ids = [sid for sid in clean_story_ids if sid not in referenced]
+            if orphan_ids:
+                await session.execute(
+                    delete(Story).where(
+                        Story.id.in_(orphan_ids),
+                        Story.is_journey_story.is_(True),
+                    )
+                )
+
         await session.commit()
+
+    async def save_step_vocabs_bulk(
+        self,
+        session: AsyncSession,
+        journey: LearningJourney,
+        step: JourneyStep,
+    ) -> tuple[int, int, list[int]]:
+        vocabs = list(step.vocabularies or [])
+        if not vocabs:
+            return 0, 0, []
+
+        vocab_ids = [v.id for v in vocabs]
+        existing_rows = (
+            await session.execute(
+                select(Flashcard.journey_vocabulary_id, Flashcard.id).where(
+                    Flashcard.journey_vocabulary_id.in_(vocab_ids)
+                )
+            )
+        ).all()
+        existing_map = {jv_id: fc_id for jv_id, fc_id in existing_rows if jv_id is not None}
+
+        pair = journey.language_pair
+        origin_code = pair.origin_language.code if pair and pair.origin_language else None
+        target_code = pair.target_language.code if pair and pair.target_language else None
+        now = datetime.now(UTC)
+
+        new_cards: list[Flashcard] = []
+        for v in vocabs:
+            if v.id in existing_map:
+                continue
+            new_cards.append(
+                Flashcard(
+                    vocabulary_id=None,
+                    word_id=None,
+                    journey_vocabulary_id=v.id,
+                    snapshot_word=v.word,
+                    snapshot_translation=v.translation,
+                    snapshot_meta={
+                        "part_of_speech": v.part_of_speech,
+                        "gender": v.gender,
+                        "phonetic": v.phonetic,
+                        "example_sentence": v.example_sentence,
+                        "example_translation": v.example_translation,
+                        "pronunciation_url": v.pronunciation_url,
+                    },
+                    origin_language_code=origin_code,
+                    target_language_code=target_code,
+                    ease_factor=2.5,
+                    interval_days=0,
+                    repetitions=0,
+                    next_review=now,
+                )
+            )
+
+        if new_cards:
+            session.add_all(new_cards)
+            try:
+                await session.commit()
+            except IntegrityError:
+                await session.rollback()
+                # Re-query all matching flashcards if raced cleanly
+                refetched = (
+                    await session.execute(
+                        select(Flashcard.journey_vocabulary_id, Flashcard.id).where(
+                            Flashcard.journey_vocabulary_id.in_(vocab_ids)
+                        )
+                    )
+                ).all()
+                all_ids = [fc_id for _, fc_id in refetched]
+                saved_cnt = max(0, len(all_ids) - len(existing_map))
+                return saved_cnt, len(existing_map), all_ids
+
+        all_rows = (
+            await session.execute(
+                select(Flashcard.journey_vocabulary_id, Flashcard.id).where(
+                    Flashcard.journey_vocabulary_id.in_(vocab_ids)
+                )
+            )
+        ).all()
+        all_map = {jv_id: fc_id for jv_id, fc_id in all_rows if jv_id is not None}
+        ordered_ids = [all_map[v.id] for v in vocabs if v.id in all_map]
+        saved_count = len(new_cards)
+        already_saved_count = len(vocab_ids) - saved_count
+        return saved_count, already_saved_count, ordered_ids
 
     async def get_step(
         self, session: AsyncSession, journey_id: int, step_id: int
@@ -276,10 +507,7 @@ class JourneyRepository:
         stmt = (
             select(JourneyStep)
             .where(JourneyStep.id == step_id, JourneyStep.journey_id == journey_id)
-            .options(
-                selectinload(JourneyStep.vocabularies),
-                joinedload(JourneyStep.story),
-            )
+            .options(selectinload(JourneyStep.vocabularies))
         )
         res = await session.execute(stmt)
         return res.scalar_one_or_none()

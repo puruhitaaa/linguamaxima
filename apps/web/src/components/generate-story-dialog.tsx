@@ -33,12 +33,12 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "../lib/i18n";
 import type { TranslationKey } from "../lib/i18n";
 import { useLanguagePair } from "../lib/language-context";
-import { useGenerateStory } from "../lib/queries";
+import { useCategories, useGenerateStory } from "../lib/queries";
 import type { CEFRLevel } from "../types/api";
 
 const CEFR_LEVELS: CEFRLevel[] = ["A1", "A2", "B1", "B2", "C1", "C2"];
 
-const CATEGORY_SLUGS = [
+const FALLBACK_CATEGORY_SLUGS = [
   "travel",
   "food",
   "culture",
@@ -59,8 +59,12 @@ const GENERATION_STEP_KEYS: TranslationKey[] = [
 ];
 
 export function GenerateStoryDialog({
+  onOpenChange: controlledOnOpenChange,
+  open: controlledOpen,
   trigger,
 }: {
+  onOpenChange?: (open: boolean) => void;
+  open?: boolean;
   trigger?: React.ReactNode;
 }) {
   const navigate = useNavigate();
@@ -72,8 +76,19 @@ export function GenerateStoryDialog({
     setLanguagePair,
     targetLanguage,
   } = useLanguagePair();
+  const { data: categories } = useCategories();
 
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isControlled = controlledOpen !== undefined;
+  const open = isControlled ? controlledOpen : internalOpen;
+
+  const setOpen = (nextOpen: boolean) => {
+    if (!isControlled) {
+      setInternalOpen(nextOpen);
+    }
+    controlledOnOpenChange?.(nextOpen);
+  };
+
   const [level, setLevel] = useState<CEFRLevel>("A1");
   const [category, setCategory] = useState("travel");
   const [storyType, setStoryType] = useState<
@@ -86,13 +101,20 @@ export function GenerateStoryDialog({
   const [generationStep, setGenerationStep] = useState(0);
 
   const isSameLanguage = originCode === targetCode;
+  const categorySlugs =
+    categories && categories.length > 0
+      ? categories.map((c) => c.slug)
+      : [...FALLBACK_CATEGORY_SLUGS];
 
-  const handleOpenChange = (nextOpen: boolean) => {
-    if (nextOpen) {
+  useEffect(() => {
+    if (open) {
       setOriginCode(originLanguage.code);
       setTargetCode(targetLanguage.code);
       setGenerationStep(0);
     }
+  }, [open, originLanguage.code, targetLanguage.code]);
+
+  const handleOpenChange = (nextOpen: boolean) => {
     setOpen(nextOpen);
   };
 
@@ -159,31 +181,33 @@ export function GenerateStoryDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger
-        render={
-          trigger ? (
-            (trigger as React.ReactElement)
-          ) : (
-            <Button
-              className="gap-1.5 sm:gap-2 bg-sky-500 hover:bg-sky-600 text-white shadow-sm font-semibold px-2.5 sm:px-3.5 lg:px-4 min-h-[36px] shrink-0"
-              aria-label={t("generator.triggerBtn")}
-            >
-              <Sparkles className="size-4 shrink-0" />
-              <span className="hidden sm:inline whitespace-nowrap">
-                {t("generator.triggerBtn")}
-              </span>
-            </Button>
-          )
-        }
-      />
-      <DialogContent className="max-h-[92dvh] sm:max-h-[90vh] overflow-y-auto sm:max-w-lg bg-neutral-950 text-neutral-100 border-neutral-800 p-4 sm:p-6 w-[calc(100%-1.5rem)] sm:w-full rounded-2xl sm:rounded-3xl">
+      {(!isControlled || trigger) && (
+        <DialogTrigger
+          render={
+            trigger ? (
+              (trigger as React.ReactElement)
+            ) : (
+              <Button
+                className="gap-1.5 sm:gap-2 bg-sky-500 hover:bg-sky-600 text-white shadow-sm font-semibold px-2.5 sm:px-3.5 lg:px-4 min-h-[36px] shrink-0"
+                aria-label={t("generator.triggerBtn")}
+              >
+                <Sparkles className="size-4 shrink-0" />
+                <span className="hidden sm:inline whitespace-nowrap">
+                  {t("generator.triggerBtn")}
+                </span>
+              </Button>
+            )
+          }
+        />
+      )}
+      <DialogContent className="max-h-[92dvh] sm:max-h-[90vh] overflow-y-auto sm:max-w-lg p-4 sm:p-6 w-[calc(100%-1.5rem)] sm:w-full rounded-2xl sm:rounded-3xl">
         <form onSubmit={handleGenerate}>
           <DialogHeader>
             <DialogTitle className="text-lg sm:text-xl font-bold flex items-center gap-2">
-              <Sparkles className="size-5 text-sky-400 shrink-0" />
+              <Sparkles className="size-5 text-sky-600 dark:text-sky-400 shrink-0" />
               {t("generator.dialogTitle")}
             </DialogTitle>
-            <DialogDescription className="text-neutral-400 text-xs leading-relaxed">
+            <DialogDescription className="text-xs leading-relaxed">
               {t("generator.dialogDesc", {
                 origin: activeOriginLang.name,
                 target: activeTargetLang.name,
@@ -193,25 +217,25 @@ export function GenerateStoryDialog({
 
           <div className="grid gap-4 sm:gap-5 py-3 sm:py-4">
             {/* Language Pair Selectors in Generator */}
-            <div className="p-3 sm:p-3.5 rounded-2xl bg-neutral-900/90 border border-neutral-800 space-y-2.5">
-              <div className="text-[11px] sm:text-xs uppercase font-bold tracking-wider text-neutral-400">
+            <div className="p-3 sm:p-3.5 rounded-2xl bg-card border border-border space-y-2.5">
+              <div className="text-[11px] sm:text-xs uppercase font-bold tracking-wider text-muted-foreground">
                 {t("generator.languageDirection")}
               </div>
               <div className="flex items-center gap-1.5 sm:gap-2">
                 <div className="flex-1 min-w-0 space-y-1">
-                  <Label className="text-[11px] sm:text-xs text-neutral-400 block font-medium truncate">
+                  <Label className="text-[11px] sm:text-xs text-muted-foreground block font-medium truncate">
                     {t("generator.iSpeakLabel")}
                   </Label>
                   <Select
                     value={originCode}
                     onValueChange={(val) => val && setOriginCode(val)}
                   >
-                    <SelectTrigger className="w-full h-9 bg-neutral-950 border-neutral-700 text-xs text-neutral-200 focus:ring-sky-500 font-medium rounded-xl px-2.5 sm:px-3">
+                    <SelectTrigger className="w-full h-9 bg-background border-border text-xs font-medium rounded-xl px-2.5 sm:px-3">
                       <SelectValue
                         placeholder={t("generator.selectLanguagePlaceholder")}
                       />
                     </SelectTrigger>
-                    <SelectContent className="bg-neutral-950 border-neutral-800 text-neutral-200">
+                    <SelectContent>
                       {availableLanguages.map((l) => (
                         <SelectItem key={`dlg-orig-${l.code}`} value={l.code}>
                           <span>{getLanguageFlag(l.code)}</span>
@@ -228,26 +252,26 @@ export function GenerateStoryDialog({
                     onClick={handleSwap}
                     title={t("generator.swapTooltip")}
                     aria-label="Swap source and target languages"
-                    className="p-1.5 sm:p-2 rounded-full bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-neutral-300 transition-colors"
+                    className="p-1.5 sm:p-2 rounded-full bg-muted hover:bg-muted/80 border border-border text-foreground transition-colors cursor-pointer"
                   >
                     <ArrowLeftRight className="size-3.5" />
                   </button>
                 </div>
 
                 <div className="flex-1 min-w-0 space-y-1">
-                  <Label className="text-[11px] sm:text-xs text-sky-400 block font-bold truncate">
+                  <Label className="text-[11px] sm:text-xs text-sky-600 dark:text-sky-400 block font-bold truncate">
                     {t("generator.iLearnLabel")}
                   </Label>
                   <Select
                     value={targetCode}
                     onValueChange={(val) => val && setTargetCode(val)}
                   >
-                    <SelectTrigger className="w-full h-9 bg-neutral-950 border-sky-500/50 text-xs text-white focus:ring-sky-500 font-bold rounded-xl px-2.5 sm:px-3">
+                    <SelectTrigger className="w-full h-9 bg-background border-sky-500/50 text-xs font-bold rounded-xl px-2.5 sm:px-3">
                       <SelectValue
                         placeholder={t("generator.selectLanguagePlaceholder")}
                       />
                     </SelectTrigger>
-                    <SelectContent className="bg-neutral-950 border-neutral-800 text-neutral-200">
+                    <SelectContent>
                       {availableLanguages.map((l) => (
                         <SelectItem key={`dlg-targ-${l.code}`} value={l.code}>
                           <span>{getLanguageFlag(l.code)}</span>
@@ -261,7 +285,7 @@ export function GenerateStoryDialog({
 
               {/* Validation Warning for Identical Pair */}
               {isSameLanguage && (
-                <div className="flex items-center gap-1.5 text-xs text-red-400 font-medium pt-0.5">
+                <div className="flex items-center gap-1.5 text-xs text-rose-600 dark:text-rose-400 font-medium pt-0.5">
                   <AlertCircle className="size-3.5 shrink-0" />
                   <span>{t("modal.sameLanguageError")}</span>
                 </div>
@@ -279,7 +303,7 @@ export function GenerateStoryDialog({
                 />
                 <Label
                   htmlFor="sync-active-pair"
-                  className="text-xs text-neutral-400 cursor-pointer font-normal leading-tight"
+                  className="text-xs text-muted-foreground cursor-pointer font-normal leading-tight"
                 >
                   {t("generator.syncActivePairLabel")}
                 </Label>
@@ -288,7 +312,7 @@ export function GenerateStoryDialog({
 
             {/* Proficiency Level */}
             <div className="space-y-2">
-              <Label className="text-xs uppercase tracking-wider text-neutral-400">
+              <Label className="text-xs uppercase tracking-wider text-muted-foreground">
                 {t("generator.cefrLabel")}
               </Label>
               <div
@@ -301,10 +325,10 @@ export function GenerateStoryDialog({
                     type="button"
                     aria-pressed={level === lvl}
                     onClick={() => setLevel(lvl)}
-                    className={`py-2 text-xs font-semibold rounded-xl transition-colors border text-center flex items-center justify-center ${
+                    className={`py-2 text-xs font-semibold rounded-xl transition-colors border text-center flex items-center justify-center cursor-pointer ${
                       level === lvl
-                        ? "bg-sky-500 border-sky-400 text-white shadow-sm"
-                        : "bg-neutral-900 border-neutral-800 text-neutral-300 hover:bg-neutral-800"
+                        ? "bg-sky-500 border-sky-500 text-white shadow-sm"
+                        : "bg-card border-border text-foreground/80 hover:bg-muted"
                     }`}
                   >
                     {lvl}
@@ -315,7 +339,7 @@ export function GenerateStoryDialog({
 
             {/* Story Format / Type */}
             <div className="space-y-2">
-              <Label className="text-xs uppercase tracking-wider text-neutral-400">
+              <Label className="text-xs uppercase tracking-wider text-muted-foreground">
                 {t("generator.storyTypeLabel")}
               </Label>
               <div
@@ -326,10 +350,10 @@ export function GenerateStoryDialog({
                   type="button"
                   aria-pressed={storyType === "auto"}
                   onClick={() => setStoryType("auto")}
-                  className={`py-2 px-2 text-xs font-semibold rounded-xl transition-colors border flex items-center justify-center gap-1.5 min-w-0 ${
+                  className={`py-2 px-2 text-xs font-semibold rounded-xl transition-colors border flex items-center justify-center gap-1.5 min-w-0 cursor-pointer ${
                     storyType === "auto"
-                      ? "bg-sky-500 border-sky-400 text-white shadow-sm"
-                      : "bg-neutral-900 border-neutral-800 text-neutral-300 hover:bg-neutral-800"
+                      ? "bg-sky-500 border-sky-500 text-white shadow-sm"
+                      : "bg-card border-border text-foreground/80 hover:bg-muted"
                   }`}
                 >
                   <Sparkles className="size-3.5 shrink-0" />
@@ -341,10 +365,10 @@ export function GenerateStoryDialog({
                   type="button"
                   aria-pressed={storyType === "dialogue"}
                   onClick={() => setStoryType("dialogue")}
-                  className={`py-2 px-2 text-xs font-semibold rounded-xl transition-colors border flex items-center justify-center gap-1.5 min-w-0 ${
+                  className={`py-2 px-2 text-xs font-semibold rounded-xl transition-colors border flex items-center justify-center gap-1.5 min-w-0 cursor-pointer ${
                     storyType === "dialogue"
-                      ? "bg-sky-500 border-sky-400 text-white shadow-sm"
-                      : "bg-neutral-900 border-neutral-800 text-neutral-300 hover:bg-neutral-800"
+                      ? "bg-sky-500 border-sky-500 text-white shadow-sm"
+                      : "bg-card border-border text-foreground/80 hover:bg-muted"
                   }`}
                 >
                   <MessageSquare className="size-3.5 shrink-0" />
@@ -356,10 +380,10 @@ export function GenerateStoryDialog({
                   type="button"
                   aria-pressed={storyType === "monologue"}
                   onClick={() => setStoryType("monologue")}
-                  className={`py-2 px-2 text-xs font-semibold rounded-xl transition-colors border flex items-center justify-center gap-1.5 min-w-0 ${
+                  className={`py-2 px-2 text-xs font-semibold rounded-xl transition-colors border flex items-center justify-center gap-1.5 min-w-0 cursor-pointer ${
                     storyType === "monologue"
-                      ? "bg-sky-500 border-sky-400 text-white shadow-sm"
-                      : "bg-neutral-900 border-neutral-800 text-neutral-300 hover:bg-neutral-800"
+                      ? "bg-sky-500 border-sky-500 text-white shadow-sm"
+                      : "bg-card border-border text-foreground/80 hover:bg-muted"
                   }`}
                 >
                   <BookOpen className="size-3.5 shrink-0" />
@@ -371,10 +395,10 @@ export function GenerateStoryDialog({
                   type="button"
                   aria-pressed={storyType === "informative"}
                   onClick={() => setStoryType("informative")}
-                  className={`py-2 px-2 text-xs font-semibold rounded-xl transition-colors border flex items-center justify-center gap-1.5 min-w-0 ${
+                  className={`py-2 px-2 text-xs font-semibold rounded-xl transition-colors border flex items-center justify-center gap-1.5 min-w-0 cursor-pointer ${
                     storyType === "informative"
-                      ? "bg-sky-500 border-sky-400 text-white shadow-sm"
-                      : "bg-neutral-900 border-neutral-800 text-neutral-300 hover:bg-neutral-800"
+                      ? "bg-sky-500 border-sky-500 text-white shadow-sm"
+                      : "bg-card border-border text-foreground/80 hover:bg-muted"
                   }`}
                 >
                   <FileText className="size-3.5 shrink-0" />
@@ -387,20 +411,20 @@ export function GenerateStoryDialog({
 
             {/* Category */}
             <div className="space-y-2">
-              <Label className="text-xs uppercase tracking-wider text-neutral-400">
+              <Label className="text-xs uppercase tracking-wider text-muted-foreground">
                 {t("generator.categoryLabel")}
               </Label>
               <Select
                 value={category}
                 onValueChange={(val) => val && setCategory(val)}
               >
-                <SelectTrigger className="w-full h-9 sm:h-10 bg-neutral-900 border-neutral-800 text-xs text-neutral-200 focus:ring-sky-500 rounded-xl px-2.5 sm:px-3">
+                <SelectTrigger className="w-full h-9 sm:h-10 bg-card border-border text-xs rounded-xl px-2.5 sm:px-3">
                   <SelectValue
                     placeholder={t("generator.selectCategoryPlaceholder")}
                   />
                 </SelectTrigger>
-                <SelectContent className="bg-neutral-950 border-neutral-800 text-neutral-200">
-                  {CATEGORY_SLUGS.map((slug) => (
+                <SelectContent>
+                  {categorySlugs.map((slug) => (
                     <SelectItem key={slug} value={slug}>
                       {tCategory(slug)}
                     </SelectItem>
@@ -413,23 +437,24 @@ export function GenerateStoryDialog({
             <div className="space-y-2">
               <Label
                 htmlFor="generator-topic-hint"
-                className="text-xs uppercase tracking-wider text-neutral-400"
+                className="text-xs uppercase tracking-wider text-muted-foreground"
               >
                 {t("generator.topicHintLabel")}
               </Label>
               <Input
                 id="generator-topic-hint"
+                maxLength={200}
                 placeholder={t("generator.topicHintPlaceholder")}
                 value={topicHint}
                 onChange={(e) => setTopicHint(e.target.value)}
-                className="bg-neutral-900 border-neutral-800 text-xs text-neutral-100 placeholder:text-neutral-500 rounded-xl h-9 sm:h-10 px-2.5 sm:px-3"
+                className="bg-card border-border text-xs rounded-xl h-9 sm:h-10 px-2.5 sm:px-3"
               />
             </div>
 
             {/* Progress Stepper Banner during generation */}
             {generateMutation.isPending && (
-              <div className="p-3.5 rounded-2xl bg-sky-950/40 border border-sky-500/30 space-y-2 animate-in fade-in duration-300">
-                <div className="flex items-center gap-2 text-sky-400 text-xs font-semibold">
+              <div className="p-3.5 rounded-2xl bg-sky-500/10 border border-sky-500/30 space-y-2 animate-in fade-in duration-300">
+                <div className="flex items-center gap-2 text-sky-600 dark:text-sky-400 text-xs font-semibold">
                   <Loader2 className="size-4 animate-spin shrink-0" />
                   <span>{t(GENERATION_STEP_KEYS[generationStep])}</span>
                 </div>
@@ -440,7 +465,7 @@ export function GenerateStoryDialog({
                       className={`h-1.5 rounded-full transition-all duration-500 ${
                         idx <= generationStep
                           ? "bg-sky-500 shadow-sm shadow-sky-500/50"
-                          : "bg-neutral-800"
+                          : "bg-muted"
                       }`}
                     />
                   ))}
@@ -455,14 +480,14 @@ export function GenerateStoryDialog({
               variant="outline"
               disabled={generateMutation.isPending}
               onClick={() => setOpen(false)}
-              className="w-full sm:w-auto border-neutral-800 text-neutral-300 hover:bg-neutral-900 text-xs h-9 sm:h-10"
+              className="w-full sm:w-auto text-xs h-9 sm:h-10 cursor-pointer"
             >
               {t("common.cancel")}
             </Button>
             <Button
               type="submit"
               disabled={generateMutation.isPending || isSameLanguage}
-              className="w-full sm:w-auto bg-sky-500 hover:bg-sky-600 disabled:opacity-50 text-white gap-2 font-semibold text-xs shadow-md shadow-sky-500/20 h-9 sm:h-10"
+              className="w-full sm:w-auto bg-sky-500 hover:bg-sky-600 disabled:opacity-50 text-white gap-2 font-semibold text-xs shadow-md shadow-sky-500/20 h-9 sm:h-10 cursor-pointer"
             >
               {generateMutation.isPending ? (
                 <>

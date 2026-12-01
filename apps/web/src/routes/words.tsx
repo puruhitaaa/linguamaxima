@@ -8,6 +8,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@linguamaxima/ui/components/select";
+import { Skeleton } from "@linguamaxima/ui/components/skeleton";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
   BookA,
@@ -23,6 +24,7 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import { z } from "zod";
 
 import { playPronunciationAudio } from "../lib/audio";
@@ -51,8 +53,22 @@ const wordsSearchSchema = z.object({
 
 export const Route = createFileRoute("/words")({
   component: WordsExplorerComponent,
-  validateSearch: (search: Record<string, unknown>) =>
-    wordsSearchSchema.parse(search),
+  head: () => ({
+    meta: [
+      { title: "Vocabulary Dictionary — LinguaMaxima" },
+      {
+        name: "description",
+        content:
+          "Browse CEFR-graded vocabulary, listen to pronunciations, and save words to flashcards.",
+      },
+    ],
+  }),
+  validateSearch: (search: Record<string, unknown>) => {
+    const parsed = wordsSearchSchema.safeParse(search);
+    return parsed.success
+      ? parsed.data
+      : { lang: "", level: "all", pos: "all", search: "" };
+  },
 });
 
 const POS_CATEGORIES: readonly { key: string; labelKey: TranslationKey }[] = [
@@ -104,12 +120,12 @@ const RAW_POS_LABEL_MAP: Record<string, TranslationKey> = {
 };
 
 const CEFR_LEVEL_COLORS: Record<CEFRLevel, string> = {
-  A1: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
-  A2: "bg-teal-500/15 text-teal-400 border-teal-500/30",
-  B1: "bg-amber-500/15 text-amber-400 border-amber-500/30",
-  B2: "bg-orange-500/15 text-orange-400 border-orange-500/30",
-  C1: "bg-purple-500/15 text-purple-400 border-purple-500/30",
-  C2: "bg-rose-500/15 text-rose-400 border-rose-500/30",
+  A1: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30",
+  A2: "bg-teal-500/15 text-teal-600 dark:text-teal-400 border-teal-500/30",
+  B1: "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30",
+  B2: "bg-orange-500/15 text-orange-600 dark:text-orange-400 border-orange-500/30",
+  C1: "bg-purple-500/15 text-purple-600 dark:text-purple-400 border-purple-500/30",
+  C2: "bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30",
 };
 
 interface HeroSectionProps {
@@ -131,32 +147,32 @@ function WordsHeroSection({
   const { getLanguageFlag } = useLanguagePair();
 
   return (
-    <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-sky-950/40 via-neutral-900 to-neutral-950 border border-neutral-800/80 p-6 sm:p-8">
+    <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-sky-500/10 via-card to-card border border-border p-6 sm:p-8">
       <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div className="space-y-3.5 max-w-2xl">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-sky-500/10 border border-sky-500/20 text-sky-400 text-xs font-semibold">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-sky-500/10 border border-sky-500/20 text-sky-600 dark:text-sky-400 text-xs font-semibold">
             <Sparkles className="size-3.5" />
             <span>{t("dictionary.badge")}</span>
-            <span className="text-neutral-500">•</span>
+            <span className="text-muted-foreground">•</span>
             <span>
               {t("dictionary.nativeFrameworkBadge", {
                 framework: frameworkLabel,
               })}
             </span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight flex items-center gap-2.5">
-            <BookA className="size-7 sm:size-8 text-sky-400 shrink-0" />
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-foreground tracking-tight flex items-center gap-2.5">
+            <BookA className="size-7 sm:size-8 text-sky-600 dark:text-sky-400 shrink-0" />
             <span>{t("dictionary.title")}</span>
           </h1>
-          <p className="text-sm text-neutral-400 leading-relaxed">
+          <p className="text-sm text-muted-foreground leading-relaxed">
             {t("dictionary.subtitle")}
           </p>
         </div>
 
         <div className="flex flex-col sm:flex-row md:flex-col lg:flex-row items-stretch sm:items-center gap-3 shrink-0">
-          <div className="flex items-center gap-2 bg-neutral-950/80 border border-neutral-800/90 rounded-2xl p-2 shadow-sm">
-            <span className="text-xs font-semibold text-neutral-400 pl-2 flex items-center gap-1.5 shrink-0">
-              <Globe className="size-3.5 text-neutral-400" />
+          <div className="flex items-center gap-2 bg-background/80 border border-border rounded-2xl p-2 shadow-sm">
+            <span className="text-xs font-semibold text-muted-foreground pl-2 flex items-center gap-1.5 shrink-0">
+              <Globe className="size-3.5 text-muted-foreground" />
               <span>{t("common.target")}:</span>
             </span>
             <Select
@@ -165,16 +181,16 @@ function WordsHeroSection({
             >
               <SelectTrigger
                 aria-label="Select Target Language"
-                className="bg-neutral-900 text-white text-xs sm:text-sm font-bold h-9 px-3 rounded-xl border-neutral-800 hover:border-neutral-700 focus:border-sky-500 min-w-[160px]"
+                className="bg-card text-foreground text-xs sm:text-sm font-bold h-9 px-3 rounded-xl border-border min-w-[160px]"
               >
                 <SelectValue />
               </SelectTrigger>
-              <SelectContent className="bg-neutral-900 border-neutral-800 text-neutral-100 rounded-xl">
+              <SelectContent className="rounded-xl">
                 {languages?.map((langItem) => (
                   <SelectItem
                     key={langItem.code}
                     value={langItem.code}
-                    className="text-xs sm:text-sm font-medium focus:bg-neutral-800 focus:text-white cursor-pointer"
+                    className="text-xs sm:text-sm font-medium cursor-pointer"
                   >
                     {getLanguageFlag(langItem.code)} {langItem.name} (
                     {langItem.code.toUpperCase()})
@@ -185,10 +201,10 @@ function WordsHeroSection({
           </div>
 
           {typeof totalWords === "number" && totalWords > 0 && (
-            <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-neutral-950/80 border border-neutral-800/90 text-neutral-300 text-xs font-medium">
-              <BookOpen className="size-4 text-sky-400 shrink-0" />
+            <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-background/80 border border-border text-foreground/85 text-xs font-medium">
+              <BookOpen className="size-4 text-sky-600 dark:text-sky-400 shrink-0" />
               <span>
-                <strong className="text-white font-bold">
+                <strong className="text-foreground font-bold">
                   {totalWords.toLocaleString()}
                 </strong>{" "}
                 {t("common.words").toLowerCase()}
@@ -222,7 +238,7 @@ function WordCardItem({
   const { getLanguageFlag } = useLanguagePair();
   const levelColor =
     CEFR_LEVEL_COLORS[word.normalized_level] ??
-    "bg-neutral-800 text-neutral-300 border-neutral-700";
+    "bg-muted text-muted-foreground border-border";
 
   const posTranslationKey =
     RAW_POS_LABEL_MAP[word.part_of_speech.toLowerCase()];
@@ -231,22 +247,22 @@ function WordCardItem({
     : word.part_of_speech;
 
   return (
-    <div className="group flex flex-col justify-between rounded-2xl bg-neutral-900/60 border border-neutral-800/80 hover:border-neutral-700 p-5 transition-all shadow-sm hover:shadow-lg hover:shadow-sky-500/5 hover:bg-neutral-900/90">
+    <div className="group flex flex-col justify-between rounded-2xl bg-card/80 border border-border hover:border-ring/50 p-5 transition-all shadow-sm hover:shadow-lg hover:shadow-sky-500/5 hover:bg-card">
       <div className="space-y-3.5">
         <div className="flex items-start justify-between gap-3">
           <div className="space-y-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
+              <span className="text-lg sm:text-xl font-extrabold text-foreground tracking-tight">
                 {word.lemma}
               </span>
               {word.gender && (
-                <span className="text-xs px-2 py-0.5 rounded-md bg-neutral-800 text-neutral-300 font-semibold border border-neutral-700/60">
+                <span className="text-xs px-2 py-0.5 rounded-md bg-muted text-foreground/80 font-semibold border border-border">
                   {word.gender}
                 </span>
               )}
             </div>
             {word.phonetic && (
-              <div className="text-xs font-mono text-neutral-400">
+              <div className="text-xs font-mono text-muted-foreground">
                 /{word.phonetic}/
               </div>
             )}
@@ -257,13 +273,15 @@ function WordCardItem({
               type="button"
               onClick={() => onPlayAudio(word)}
               disabled={isPlaying}
-              className="flex items-center justify-center size-8 rounded-xl bg-neutral-800/80 hover:bg-sky-500/20 text-neutral-300 hover:text-sky-400 border border-neutral-700/60 transition-colors cursor-pointer"
+              className="flex items-center justify-center size-8 rounded-xl bg-muted hover:bg-sky-500/20 text-muted-foreground hover:text-sky-600 dark:hover:text-sky-400 border border-border transition-colors cursor-pointer"
               title={t("dictionary.listenPronunciation")}
               aria-label={`Listen to ${word.lemma}`}
             >
               <Volume2
                 className={`size-4 ${
-                  isPlaying ? "text-sky-400 animate-pulse" : ""
+                  isPlaying
+                    ? "text-sky-600 dark:text-sky-400 animate-pulse"
+                    : ""
                 }`}
               />
             </button>
@@ -277,30 +295,30 @@ function WordCardItem({
         </div>
 
         <div className="space-y-1.5">
-          <div className="inline-flex items-center px-2 py-0.5 rounded-md bg-neutral-800/80 text-neutral-300 text-[11px] font-medium uppercase tracking-wider border border-neutral-800">
+          <div className="inline-flex items-center px-2 py-0.5 rounded-md bg-muted text-foreground/80 text-[11px] font-medium uppercase tracking-wider border border-border">
             {posLabel}
           </div>
-          <p className="text-sm font-semibold text-neutral-100 leading-snug">
+          <p className="text-sm font-semibold text-foreground leading-snug">
             {word.translation}
           </p>
           {word.definition && (
-            <p className="text-xs text-neutral-400 leading-relaxed italic line-clamp-2">
+            <p className="text-xs text-muted-foreground leading-relaxed italic line-clamp-2">
               {word.definition}
             </p>
           )}
         </div>
 
         {word.example_sentence && (
-          <div className="mt-3 pt-3 border-t border-neutral-800/60 space-y-1.5 rounded-xl bg-neutral-950/60 border border-neutral-800/70 p-3">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 flex items-center gap-1">
+          <div className="mt-3 pt-3 border-t border-border/60 space-y-1.5 rounded-xl bg-muted/50 border border-border p-3">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
               <span>{getLanguageFlag(activeLangCode)}</span>
               <span>{t("dictionary.exampleLabel")}</span>
             </span>
-            <p className="text-xs text-neutral-200 font-medium leading-relaxed">
+            <p className="text-xs text-foreground/90 font-medium leading-relaxed">
               {word.example_sentence}
             </p>
             {word.example_translation && (
-              <p className="text-xs text-neutral-400 leading-relaxed">
+              <p className="text-xs text-muted-foreground leading-relaxed">
                 {word.example_translation}
               </p>
             )}
@@ -308,7 +326,7 @@ function WordCardItem({
         )}
       </div>
 
-      <div className="mt-4 pt-3 border-t border-neutral-800/60 flex items-center justify-between gap-2">
+      <div className="mt-4 pt-3 border-t border-border/60 flex items-center justify-between gap-2">
         <Button
           type="button"
           size="sm"
@@ -317,18 +335,18 @@ function WordCardItem({
           onClick={() => onSaveFlashcard(word.id)}
           className={`w-full h-9 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
             word.is_saved_as_flashcard
-              ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30 cursor-default"
-              : "bg-neutral-900 border-neutral-800 text-neutral-200 hover:bg-neutral-800 hover:text-white hover:border-neutral-700"
+              ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 cursor-default"
+              : ""
           }`}
         >
           {word.is_saved_as_flashcard ? (
             <>
-              <Check className="size-3.5 text-emerald-400" />
+              <Check className="size-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>{t("dictionary.savedInDeck")}</span>
             </>
           ) : (
             <>
-              <Layers className="size-3.5 text-sky-400" />
+              <Layers className="size-3.5 text-sky-600 dark:text-sky-400" />
               <span>{t("dictionary.saveToFlashcards")}</span>
             </>
           )}
@@ -382,19 +400,19 @@ function WordFiltersBar({
       {/* Top filter row: Search bar & Reset */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="relative w-full sm:max-w-md">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-neutral-500 pointer-events-none" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
           <Input
             type="text"
             placeholder={t("dictionary.searchPlaceholder")}
             value={searchInput}
             onChange={(e) => onSearchChange(e.target.value)}
-            className="pl-9 pr-8 h-9 text-xs bg-neutral-900 border-neutral-800 text-neutral-200 placeholder:text-neutral-500 rounded-xl focus-visible:ring-1 focus-visible:ring-sky-500"
+            className="pl-9 pr-8 h-9 text-xs bg-card border-border rounded-xl"
           />
           {searchInput && (
             <button
               type="button"
               onClick={() => onSearchChange("")}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-white p-0.5 cursor-pointer"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-0.5 cursor-pointer"
               aria-label="Clear search"
             >
               <X className="size-3.5" />
@@ -407,7 +425,7 @@ function WordFiltersBar({
             variant="outline"
             size="sm"
             onClick={onReset}
-            className="self-start sm:self-auto h-9 px-3.5 border-neutral-800 bg-neutral-900 text-neutral-300 hover:text-white hover:bg-neutral-800 rounded-xl shrink-0 flex items-center gap-1.5 text-xs font-semibold cursor-pointer"
+            className="self-start sm:self-auto h-9 px-3.5 rounded-xl shrink-0 flex items-center gap-1.5 text-xs font-semibold cursor-pointer"
           >
             <RotateCcw className="size-3.5" />
             <span>{t("dictionary.resetFilters")}</span>
@@ -424,8 +442,8 @@ function WordFiltersBar({
               onClick={() => onLevelChange("all")}
               className={`px-3.5 py-1.5 text-xs font-bold rounded-xl transition-all border shrink-0 whitespace-nowrap cursor-pointer ${
                 level === "all"
-                  ? "bg-neutral-800 border-neutral-700 text-white shadow-sm"
-                  : "bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-neutral-200 hover:border-neutral-700"
+                  ? "bg-muted border-border text-foreground shadow-sm"
+                  : "bg-card border-border text-muted-foreground hover:text-foreground"
               }`}
             >
               {t("dictionary.allLevels")}
@@ -440,8 +458,8 @@ function WordFiltersBar({
                   onClick={() => onLevelChange(lvl.key)}
                   className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all border shrink-0 whitespace-nowrap cursor-pointer ${
                     isActive
-                      ? "bg-neutral-800 border-neutral-700 text-white shadow-sm"
-                      : "bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-neutral-200 hover:border-neutral-700"
+                      ? "bg-muted border-border text-foreground shadow-sm"
+                      : "bg-card border-border text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   <span>{lvl.label}</span>
@@ -449,8 +467,8 @@ function WordFiltersBar({
                     <span
                       className={`text-[10px] px-1.5 py-0.2 rounded-full font-medium ${
                         isActive
-                          ? "bg-neutral-700 text-neutral-200"
-                          : "bg-neutral-950 text-neutral-500"
+                          ? "bg-background/80 text-foreground"
+                          : "bg-muted text-muted-foreground"
                       }`}
                     >
                       {lvl.count}
@@ -480,8 +498,8 @@ function WordFiltersBar({
                   onClick={() => onPosChange(key)}
                   className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full font-medium transition-colors shrink-0 whitespace-nowrap cursor-pointer ${
                     isActive
-                      ? "bg-neutral-100 text-neutral-900 font-semibold"
-                      : "bg-neutral-900 text-neutral-400 hover:text-neutral-200 hover:bg-neutral-800 border border-neutral-800"
+                      ? "bg-foreground text-background font-semibold"
+                      : "bg-card text-muted-foreground hover:text-foreground hover:bg-muted border border-border"
                   }`}
                 >
                   <span>{t(labelKey)}</span>
@@ -489,8 +507,8 @@ function WordFiltersBar({
                     <span
                       className={`text-[10px] px-1.5 py-0.2 rounded-full font-semibold ${
                         isActive
-                          ? "bg-neutral-900/20 text-neutral-900"
-                          : "bg-neutral-950 text-neutral-500"
+                          ? "bg-background/20 text-background"
+                          : "bg-muted text-muted-foreground"
                       }`}
                     >
                       {countMeta.count}
@@ -509,15 +527,15 @@ function WordFiltersBar({
 function WordsEmptyState({ onReset }: { onReset: () => void }) {
   const { t } = useTranslation();
   return (
-    <div className="text-center py-16 px-4 rounded-2xl bg-neutral-900/30 border border-neutral-800/80 space-y-4 max-w-md mx-auto">
-      <div className="size-12 rounded-full bg-sky-500/10 text-sky-400 flex items-center justify-center mx-auto">
+    <div className="text-center py-16 px-4 rounded-2xl bg-card/50 border border-border space-y-4 max-w-md mx-auto">
+      <div className="size-12 rounded-full bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center mx-auto">
         <BookOpen className="size-6" />
       </div>
       <div className="space-y-1">
-        <h2 className="text-lg font-bold text-white">
+        <h2 className="text-lg font-bold text-foreground">
           {t("dictionary.emptyTitle")}
         </h2>
-        <p className="text-xs text-neutral-400 leading-relaxed">
+        <p className="text-xs text-muted-foreground leading-relaxed">
           {t("dictionary.emptyDesc")}
         </p>
       </div>
@@ -525,7 +543,7 @@ function WordsEmptyState({ onReset }: { onReset: () => void }) {
         variant="outline"
         size="sm"
         onClick={onReset}
-        className="border-neutral-700 text-neutral-300 hover:bg-neutral-800 text-xs rounded-xl cursor-pointer"
+        className="text-xs rounded-xl cursor-pointer"
       >
         <RotateCcw className="size-3.5 mr-1.5" />
         <span>{t("dictionary.resetFilters")}</span>
@@ -537,42 +555,29 @@ function WordsEmptyState({ onReset }: { onReset: () => void }) {
 interface WordsGridProps {
   activeLangCode: string;
   isLoading: boolean;
-  isSaving: boolean;
   onPlayAudio: (word: WordItem) => void;
   onReset: () => void;
   onSaveFlashcard: (id: number) => void;
   playingWordId: number | null;
+  savingWordId: number | null;
   words: WordItem[];
 }
 
 function WordsGrid({
   activeLangCode,
   isLoading,
-  isSaving,
   onPlayAudio,
   onReset,
   onSaveFlashcard,
   playingWordId,
+  savingWordId,
   words,
 }: WordsGridProps) {
   if (isLoading) {
     return (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {Array.from({ length: 9 }).map((_, i) => (
-          <div
-            key={i}
-            className="h-64 rounded-2xl bg-neutral-900/60 border border-neutral-800 p-5 space-y-4 animate-pulse"
-          >
-            <div className="flex justify-between items-center">
-              <div className="h-6 w-32 bg-neutral-800 rounded-lg" />
-              <div className="h-6 w-16 bg-neutral-800 rounded-lg" />
-            </div>
-            <div className="h-4 w-48 bg-neutral-850 rounded" />
-            <div className="space-y-2 pt-2">
-              <div className="h-3 w-full bg-neutral-850 rounded" />
-              <div className="h-3 w-3/4 bg-neutral-850 rounded" />
-            </div>
-          </div>
+          <Skeleton key={i} className="h-64 rounded-2xl" />
         ))}
       </div>
     );
@@ -591,7 +596,7 @@ function WordsGrid({
           isPlaying={playingWordId === word.id}
           onPlayAudio={onPlayAudio}
           onSaveFlashcard={onSaveFlashcard}
-          isSaving={isSaving}
+          isSaving={savingWordId === word.id}
           word={word}
         />
       ))}
@@ -628,6 +633,7 @@ function WordsExplorerComponent() {
     const timer = setTimeout(() => {
       if (searchInput !== search) {
         navigate({
+          replace: true,
           search: (prev) => ({
             ...prev,
             search: searchInput,
@@ -730,6 +736,7 @@ function WordsExplorerComponent() {
   const handleLevelChange = useCallback(
     (newLevel: string) => {
       navigate({
+        replace: true,
         search: (prev) => ({ ...prev, level: newLevel }),
       });
     },
@@ -739,6 +746,7 @@ function WordsExplorerComponent() {
   const handlePosChange = useCallback(
     (newPos: string) => {
       navigate({
+        replace: true,
         search: (prev) => ({ ...prev, pos: newPos }),
       });
     },
@@ -748,6 +756,7 @@ function WordsExplorerComponent() {
   const handleResetFilters = useCallback(() => {
     setSearchInput("");
     navigate({
+      replace: true,
       search: () => ({
         lang: activeLangCode,
         level: "all",
@@ -775,8 +784,8 @@ function WordsExplorerComponent() {
           word: word.lemma,
         });
         cancelAudioRef.current = cleanup;
-      } catch (error) {
-        console.error("Audio playback error:", error);
+      } catch {
+        toast.error(t("common.networkError"));
         setPlayingWordId(null);
       }
     },
@@ -794,7 +803,7 @@ function WordsExplorerComponent() {
   }, [filterMeta]);
 
   return (
-    <div className="min-h-screen bg-neutral-950 text-neutral-100">
+    <div className="min-h-screen bg-background text-foreground">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
         <WordsHeroSection
           activeLangCode={activeLangCode}
@@ -816,7 +825,7 @@ function WordsExplorerComponent() {
           searchInput={searchInput}
         />
 
-        <div className="flex items-center justify-between text-xs sm:text-sm text-neutral-400 font-medium px-1">
+        <div className="flex items-center justify-between text-xs sm:text-sm text-muted-foreground font-medium px-1">
           <span>
             {t("dictionary.showingCount", {
               count: allWords.length,
@@ -825,7 +834,7 @@ function WordsExplorerComponent() {
             })}
           </span>
           {totalWordsCount > 0 && (
-            <span className="text-xs text-neutral-500 font-medium">
+            <span className="text-xs text-muted-foreground font-medium">
               {Math.min(
                 100,
                 Math.round((allWords.length / totalWordsCount) * 100)
@@ -841,7 +850,11 @@ function WordsExplorerComponent() {
           onPlayAudio={handlePlayAudio}
           onReset={handleResetFilters}
           onSaveFlashcard={(id) => saveWordFlashcard.mutate(id)}
-          isSaving={saveWordFlashcard.isPending}
+          savingWordId={
+            saveWordFlashcard.isPending
+              ? (saveWordFlashcard.variables ?? null)
+              : null
+          }
           playingWordId={playingWordId}
           words={allWords}
         />
@@ -852,8 +865,8 @@ function WordsExplorerComponent() {
           className="py-8 flex flex-col items-center justify-center gap-3 min-h-16"
         >
           {isFetchingNextPage && (
-            <div className="flex items-center gap-2.5 text-xs font-semibold text-sky-400 bg-sky-500/10 border border-sky-500/20 px-4 py-2.5 rounded-full animate-pulse shadow-sm">
-              <Loader2 className="size-4 animate-spin text-sky-400" />
+            <div className="flex items-center gap-2.5 text-xs font-semibold text-sky-600 dark:text-sky-400 bg-sky-500/10 border border-sky-500/20 px-4 py-2.5 rounded-full animate-pulse shadow-sm">
+              <Loader2 className="size-4 animate-spin text-sky-600 dark:text-sky-400" />
               <span>{t("dictionary.loadingMore")}</span>
             </div>
           )}
@@ -864,14 +877,14 @@ function WordsExplorerComponent() {
               variant="outline"
               size="sm"
               onClick={() => fetchNextPage()}
-              className="border-neutral-800 bg-neutral-900 text-neutral-300 hover:text-white hover:bg-neutral-800 rounded-xl text-xs h-9 px-4 cursor-pointer"
+              className="rounded-xl text-xs h-9 px-4 cursor-pointer"
             >
               {t("dictionary.loadMore")}
             </Button>
           )}
 
           {!hasNextPage && allWords.length > 0 && !isLoading && (
-            <div className="flex items-center gap-2 text-xs text-neutral-500 font-medium py-2 px-3.5 rounded-full bg-neutral-900/50 border border-neutral-800/60">
+            <div className="flex items-center gap-2 text-xs text-muted-foreground font-medium py-2 px-3.5 rounded-full bg-card border border-border">
               <Check className="size-3.5 text-emerald-500" />
               <span>
                 {t("dictionary.allLoaded", {

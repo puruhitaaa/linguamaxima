@@ -1,4 +1,4 @@
-import { Button } from "@linguamaxima/ui/components/button";
+import { Button, buttonVariants } from "@linguamaxima/ui/components/button";
 import { Card } from "@linguamaxima/ui/components/card";
 import {
   Empty,
@@ -8,7 +8,9 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@linguamaxima/ui/components/empty";
+import { Skeleton } from "@linguamaxima/ui/components/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@linguamaxima/ui/components/tabs";
+import { cn } from "@linguamaxima/ui/lib/utils";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   AlertCircle,
@@ -55,8 +57,22 @@ const progressSearchSchema = z.object({
 
 export const Route = createFileRoute("/progress")({
   component: ProgressComponent,
-  validateSearch: (search: Record<string, unknown>) =>
-    progressSearchSchema.parse(search),
+  head: () => ({
+    meta: [
+      { title: "Learning Progress — LinguaMaxima" },
+      {
+        name: "description",
+        content:
+          "Track stories read, vocabulary saved, daily streaks, and quiz accuracy across CEFR levels.",
+      },
+    ],
+  }),
+  validateSearch: (search: Record<string, unknown>) => {
+    const parsed = progressSearchSchema.safeParse(search);
+    return parsed.success
+      ? parsed.data
+      : ({ level: "all", tab: "overview" } as const);
+  },
 });
 
 function StoryGridSection({
@@ -92,10 +108,7 @@ function StoryGridSection({
     return (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
         {Array.from({ length: 3 }).map((_, i) => (
-          <div
-            key={i}
-            className="h-72 rounded-xl bg-neutral-900/60 border border-neutral-800 animate-pulse"
-          />
+          <Skeleton key={i} className="h-72 rounded-xl" />
         ))}
       </div>
     );
@@ -112,18 +125,18 @@ function StoryGridSection({
   }
 
   return (
-    <Empty className="rounded-2xl border border-dashed border-neutral-800/90 bg-neutral-900/20 py-10 px-4">
+    <Empty className="rounded-2xl border border-dashed border-border bg-card/40 py-10 px-4">
       <EmptyHeader>
         <EmptyMedia
           variant="icon"
-          className="size-12 rounded-xl bg-neutral-800/60 text-neutral-400 border border-neutral-700/50"
+          className="size-12 rounded-xl bg-muted text-muted-foreground border border-border"
         >
           {emptyIcon}
         </EmptyMedia>
-        <EmptyTitle className="text-sm font-bold text-neutral-200">
+        <EmptyTitle className="text-sm font-bold text-foreground">
           {emptyTitle}
         </EmptyTitle>
-        <EmptyDescription className="text-xs text-neutral-400 max-w-sm mt-1">
+        <EmptyDescription className="text-xs text-muted-foreground max-w-sm mt-1">
           {emptyDescription}
         </EmptyDescription>
       </EmptyHeader>
@@ -140,7 +153,10 @@ function StoryGridSection({
                   search: "",
                 }
               }
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-500 rounded-lg transition-colors shadow-sm"
+              className={cn(
+                buttonVariants({ size: "sm" }),
+                "gap-1.5 text-xs font-semibold text-white bg-sky-500 hover:bg-sky-600 rounded-lg shadow-sm"
+              )}
             >
               <span>{action.label}</span>
               <ArrowRight className="size-3.5" />
@@ -149,7 +165,7 @@ function StoryGridSection({
             <button
               type="button"
               onClick={handleAction}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-neutral-200 bg-neutral-800 hover:bg-neutral-700 hover:text-white border border-neutral-700 rounded-lg transition-colors shadow-sm cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-foreground bg-muted hover:bg-muted/80 border border-border rounded-lg transition-colors shadow-sm cursor-pointer"
             >
               <RotateCcw className="size-3" />
               <span>{action.label}</span>
@@ -184,16 +200,7 @@ function MetricsGrid({
     return (
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {Array.from({ length: 4 }).map((_, i) => (
-          <div
-            key={i}
-            className="h-[88px] rounded-xl bg-neutral-900/60 border border-neutral-800 p-4 sm:p-5 flex items-center gap-3 animate-pulse"
-          >
-            <div className="size-10 rounded-xl bg-neutral-800/80 shrink-0" />
-            <div className="space-y-2 flex-1 min-w-0">
-              <div className="h-3 w-16 bg-neutral-800/80 rounded" />
-              <div className="h-6 w-12 bg-neutral-800/80 rounded" />
-            </div>
-          </div>
+          <Skeleton key={i} className="h-[88px] rounded-xl" />
         ))}
       </div>
     );
@@ -201,16 +208,16 @@ function MetricsGrid({
 
   if (isError) {
     return (
-      <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-300 flex items-center justify-between">
+      <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-300 flex items-center justify-between">
         <div className="flex items-center gap-2 text-xs">
-          <AlertCircle className="size-4 text-rose-400 shrink-0" />
+          <AlertCircle className="size-4 text-rose-600 dark:text-rose-400 shrink-0" />
           <span>{t("common.error")}</span>
         </div>
         {onRetry && (
           <button
             type="button"
             onClick={onRetry}
-            className="text-xs font-semibold px-3 py-1 bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 rounded-lg transition-colors"
+            className="text-xs font-semibold px-3 py-1 bg-rose-500/20 hover:bg-rose-500/30 text-rose-700 dark:text-rose-200 rounded-lg transition-colors cursor-pointer"
           >
             {t("common.retry")}
           </button>
@@ -221,18 +228,18 @@ function MetricsGrid({
 
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-      <Card className="bg-neutral-900/60 border-neutral-800 p-4 sm:p-5 rounded-xl hover:border-neutral-700/80 transition-colors">
+      <Card className="bg-card/80 border-border p-4 sm:p-5 rounded-xl hover:border-ring/50 transition-colors">
         <div className="flex items-center gap-3">
-          <div className="size-10 rounded-xl bg-sky-500/10 border border-sky-500/20 text-sky-400 flex items-center justify-center shrink-0">
+          <div className="size-10 rounded-xl bg-sky-500/10 border border-sky-500/20 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
             <BookOpen className="size-5" />
           </div>
           <div className="min-w-0">
-            <span className="text-xs text-neutral-400 font-medium block truncate">
+            <span className="text-xs text-muted-foreground font-medium block truncate">
               {t("progress.storiesRead")}
             </span>
-            <span className="text-2xl font-black text-white">
+            <span className="text-2xl font-black text-foreground">
               {progress?.total_stories_read || 0}
-              <span className="text-xs text-neutral-500 font-normal ml-1">
+              <span className="text-xs text-muted-foreground font-normal ml-1">
                 / {progress?.total_stories_available || 0}
               </span>
             </span>
@@ -240,34 +247,34 @@ function MetricsGrid({
         </div>
       </Card>
 
-      <Card className="bg-neutral-900/60 border-neutral-800 p-4 sm:p-5 rounded-xl hover:border-neutral-700/80 transition-colors">
+      <Card className="bg-card/80 border-border p-4 sm:p-5 rounded-xl hover:border-ring/50 transition-colors">
         <div className="flex items-center gap-3">
-          <div className="size-10 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
+          <div className="size-10 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
             <Layers className="size-5" />
           </div>
           <div className="min-w-0">
-            <span className="text-xs text-neutral-400 font-medium block truncate">
+            <span className="text-xs text-muted-foreground font-medium block truncate">
               {t("progress.wordsSaved")}
             </span>
-            <span className="text-2xl font-black text-white">
+            <span className="text-2xl font-black text-foreground">
               {progress?.total_words_learned || 0}
             </span>
           </div>
         </div>
       </Card>
 
-      <Card className="bg-neutral-900/60 border-neutral-800 p-4 sm:p-5 rounded-xl hover:border-neutral-700/80 transition-colors">
+      <Card className="bg-card/80 border-border p-4 sm:p-5 rounded-xl hover:border-ring/50 transition-colors">
         <div className="flex items-center gap-3">
-          <div className="size-10 rounded-xl bg-orange-500/10 border border-orange-500/20 text-orange-400 flex items-center justify-center shrink-0">
-            <Flame className="size-5 fill-orange-400" />
+          <div className="size-10 rounded-xl bg-orange-500/10 border border-orange-500/20 text-orange-600 dark:text-orange-400 flex items-center justify-center shrink-0">
+            <Flame className="size-5 fill-orange-500 dark:fill-orange-400" />
           </div>
           <div className="min-w-0">
-            <span className="text-xs text-neutral-400 font-medium block truncate">
+            <span className="text-xs text-muted-foreground font-medium block truncate">
               {t("progress.dailyStreak")}
             </span>
-            <span className="text-2xl font-black text-white">
+            <span className="text-2xl font-black text-foreground">
               {progress?.current_streak_days || 0}{" "}
-              <span className="text-xs font-normal text-neutral-400 ml-0.5">
+              <span className="text-xs font-normal text-muted-foreground ml-0.5">
                 {t("progress.streakDaysSuffix")}
               </span>
             </span>
@@ -275,16 +282,16 @@ function MetricsGrid({
         </div>
       </Card>
 
-      <Card className="bg-neutral-900/60 border-neutral-800 p-4 sm:p-5 rounded-xl hover:border-neutral-700/80 transition-colors">
+      <Card className="bg-card/80 border-border p-4 sm:p-5 rounded-xl hover:border-ring/50 transition-colors">
         <div className="flex items-center gap-3">
-          <div className="size-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+          <div className="size-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
             <Trophy className="size-5" />
           </div>
           <div className="min-w-0">
-            <span className="text-xs text-neutral-400 font-medium block truncate">
+            <span className="text-xs text-muted-foreground font-medium block truncate">
               {t("progress.averageQuiz")}
             </span>
-            <span className="text-2xl font-black text-white">
+            <span className="text-2xl font-black text-foreground">
               {progress?.average_quiz_score
                 ? `${progress.average_quiz_score}%`
                 : "—"}
@@ -336,7 +343,7 @@ function OverviewTabContent({
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Heart className="size-5 text-rose-500 fill-rose-500" />
-            <h2 className="text-lg font-bold text-white tracking-tight">
+            <h2 className="text-lg font-bold text-foreground tracking-tight">
               {t("progress.favoriteStories", { count: favTotal })}
             </h2>
           </div>
@@ -344,7 +351,7 @@ function OverviewTabContent({
             <button
               type="button"
               onClick={onViewAllFavorites}
-              className="text-xs font-semibold text-sky-400 hover:text-sky-300 transition-colors cursor-pointer flex items-center gap-1"
+              className="text-xs font-semibold text-sky-600 dark:text-sky-400 hover:underline transition-colors cursor-pointer flex items-center gap-1"
             >
               <span>{t("progress.viewAllFavorites")}</span>
             </button>
@@ -380,8 +387,8 @@ function OverviewTabContent({
       <div className="space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="size-5 text-emerald-400" />
-            <h2 className="text-lg font-bold text-white tracking-tight">
+            <CheckCircle2 className="size-5 text-emerald-600 dark:text-emerald-400" />
+            <h2 className="text-lg font-bold text-foreground tracking-tight">
               {t("progress.completedStories", { count: compTotal })}
             </h2>
           </div>
@@ -389,7 +396,7 @@ function OverviewTabContent({
             <button
               type="button"
               onClick={onViewAllCompleted}
-              className="text-xs font-semibold text-sky-400 hover:text-sky-300 transition-colors cursor-pointer flex items-center gap-1"
+              className="text-xs font-semibold text-sky-600 dark:text-sky-400 hover:underline transition-colors cursor-pointer flex items-center gap-1"
             >
               <span>{t("progress.viewAllCompleted")}</span>
             </button>
@@ -399,7 +406,9 @@ function OverviewTabContent({
         <StoryGridSection
           stories={compPreview}
           isLoading={isLoadingCompleted}
-          emptyIcon={<CheckCircle2 className="size-6 text-emerald-400/80" />}
+          emptyIcon={
+            <CheckCircle2 className="size-6 text-emerald-600/80 dark:text-emerald-400/80" />
+          }
           emptyTitle={
             isFiltered
               ? t("progress.noCompletedFiltered")
@@ -464,7 +473,7 @@ function FilteredStoryTabSection({
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           {icon}
-          <h2 className="text-lg font-bold text-white tracking-tight">
+          <h2 className="text-lg font-bold text-foreground tracking-tight">
             {heading}
           </h2>
         </div>
@@ -472,7 +481,7 @@ function FilteredStoryTabSection({
           <button
             type="button"
             onClick={onClearFilter}
-            className="text-xs text-neutral-400 hover:text-neutral-200 transition-colors flex items-center gap-1 cursor-pointer"
+            className="text-xs text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1 cursor-pointer"
           >
             <RotateCcw className="size-3" />
             <span>{t("progress.allLevels")}</span>
@@ -506,10 +515,10 @@ function FilteredStoryTabSection({
             variant="outline"
             onClick={onLoadMore}
             disabled={isFetchingNextPage}
-            className="gap-2 border-neutral-800 bg-neutral-900 text-neutral-200 hover:bg-neutral-800 hover:text-white rounded-xl h-10 px-6 text-xs font-semibold cursor-pointer"
+            className="gap-2 rounded-xl h-10 px-6 text-xs font-semibold cursor-pointer"
           >
             {isFetchingNextPage && (
-              <Loader2 className="size-4 animate-spin text-sky-400" />
+              <Loader2 className="size-4 animate-spin text-sky-600 dark:text-sky-400" />
             )}
             <span>{t("home.loadMoreStories")}</span>
           </Button>
@@ -547,6 +556,8 @@ function ProgressComponent() {
     cefr_level: selectedLevel !== "all" ? selectedLevel : undefined,
     is_favorite: true,
     limit: 12,
+    origin_language_code: originLanguage.code,
+    target_language_code: targetLanguage.code,
   });
 
   const {
@@ -559,6 +570,8 @@ function ProgressComponent() {
     cefr_level: selectedLevel !== "all" ? selectedLevel : undefined,
     is_completed: true,
     limit: 12,
+    origin_language_code: originLanguage.code,
+    target_language_code: targetLanguage.code,
   });
 
   const favList = useMemo(
@@ -583,6 +596,7 @@ function ProgressComponent() {
 
   const handleLevelChange = (lvl: (typeof CEFR_TABS)[number]) => {
     navigate({
+      replace: true,
       search: (prev) => ({
         ...prev,
         level: lvl,
@@ -593,24 +607,24 @@ function ProgressComponent() {
   const isFiltered = selectedLevel !== "all";
 
   return (
-    <div className="min-h-screen bg-neutral-950 text-neutral-100">
+    <div className="min-h-screen bg-background text-foreground">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
         {/* Title & Tabs Bar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-neutral-800 pb-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-5">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight flex items-center gap-2.5">
-              <div className="size-9 rounded-xl bg-sky-500/10 border border-sky-500/20 text-sky-400 flex items-center justify-center">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-foreground tracking-tight flex items-center gap-2.5">
+              <div className="size-9 rounded-xl bg-sky-500/10 border border-sky-500/20 text-sky-600 dark:text-sky-400 flex items-center justify-center">
                 <GraduationCap className="size-5" />
               </div>
               <span>{t("progress.title")}</span>
             </h1>
-            <p className="text-xs sm:text-sm text-neutral-400 mt-1">
+            <p className="text-xs sm:text-sm text-muted-foreground mt-1">
               {t("progress.subtitle", { target: targetLanguage.name })}
             </p>
           </div>
 
           <Tabs value={activeTab} onValueChange={handleTabChange}>
-            <TabsList className="bg-neutral-900/90 border border-neutral-800/80 p-1">
+            <TabsList className="bg-card border border-border p-1">
               <TabsTrigger
                 value="overview"
                 className="text-xs font-semibold px-3 py-1.5"
@@ -622,7 +636,7 @@ function ProgressComponent() {
                 className="text-xs font-semibold px-3 py-1.5 flex items-center gap-1.5"
               >
                 <span>{t("common.favorites")}</span>
-                <span className="text-xs px-1.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 font-bold">
+                <span className="text-xs px-1.5 py-0.5 rounded-full bg-rose-500/20 text-rose-600 dark:text-rose-300 font-bold">
                   {favTotal}
                 </span>
               </TabsTrigger>
@@ -631,7 +645,7 @@ function ProgressComponent() {
                 className="text-xs font-semibold px-3 py-1.5 flex items-center gap-1.5"
               >
                 <span>{t("common.completed")}</span>
-                <span className="text-xs px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold">
+                <span className="text-xs px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 font-bold">
                   {compTotal}
                 </span>
               </TabsTrigger>
@@ -641,12 +655,12 @@ function ProgressComponent() {
 
         {/* Global Learning Metrics Section */}
         <div className="space-y-3">
-          <div className="flex items-center justify-between text-xs text-neutral-400 px-0.5">
-            <div className="flex items-center gap-1.5 font-semibold text-neutral-300">
-              <Sparkles className="size-3.5 text-sky-400" />
+          <div className="flex items-center justify-between text-xs text-muted-foreground px-0.5">
+            <div className="flex items-center gap-1.5 font-semibold text-foreground/80">
+              <Sparkles className="size-3.5 text-sky-600 dark:text-sky-400" />
               <span>{t("progress.dashboardTitle")}</span>
             </div>
-            <span className="text-neutral-500">{targetLanguage.name}</span>
+            <span className="text-muted-foreground">{targetLanguage.name}</span>
           </div>
 
           <MetricsGrid
@@ -658,7 +672,7 @@ function ProgressComponent() {
         </div>
 
         {/* CEFR Level Filter Bar with Descriptors */}
-        <div className="space-y-2 pt-2 border-t border-neutral-800/60">
+        <div className="space-y-2 pt-2 border-t border-border">
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1.5 max-w-full scrollbar-none">
             {CEFR_TABS.map((lvl) => {
               const isSelected = selectedLevel === lvl;
@@ -672,8 +686,8 @@ function ProgressComponent() {
                   onClick={() => handleLevelChange(lvl)}
                   className={`px-3 py-1.5 text-xs rounded-xl transition-all border shrink-0 flex items-center gap-1.5 cursor-pointer ${
                     isSelected
-                      ? "bg-sky-500 border-sky-400 text-white font-bold shadow-md shadow-sky-500/20"
-                      : "bg-neutral-900/80 border-neutral-800/80 text-neutral-400 hover:text-neutral-200 hover:border-neutral-700 font-medium"
+                      ? "bg-sky-500 border-sky-500 text-white font-bold shadow-md shadow-sky-500/20"
+                      : "bg-card border-border text-muted-foreground hover:text-foreground font-medium"
                   }`}
                 >
                   <span>
@@ -684,7 +698,7 @@ function ProgressComponent() {
                   {descriptor && (
                     <span
                       className={`text-xs opacity-75 font-normal ${
-                        isSelected ? "text-sky-100" : "text-neutral-500"
+                        isSelected ? "text-sky-100" : "text-muted-foreground"
                       }`}
                     >
                       ({descriptor})
@@ -737,12 +751,16 @@ function ProgressComponent() {
         {/* Dedicated Completed Tab */}
         {activeTab === "completed" && (
           <FilteredStoryTabSection
-            icon={<CheckCircle2 className="size-5 text-emerald-400" />}
+            icon={
+              <CheckCircle2 className="size-5 text-emerald-600 dark:text-emerald-400" />
+            }
             heading={t("progress.completedStories", { count: compTotal })}
             stories={compList}
             isLoading={isLoadingCompleted}
             isFiltered={isFiltered}
-            emptyIcon={<CheckCircle2 className="size-6 text-emerald-400/80" />}
+            emptyIcon={
+              <CheckCircle2 className="size-6 text-emerald-600/80 dark:text-emerald-400/80" />
+            }
             filteredEmptyTitle={t("progress.noCompletedFiltered")}
             emptyTitle={t("progress.emptyCompletedTab")}
             emptyDescription={t("progress.emptyCompletedTab")}

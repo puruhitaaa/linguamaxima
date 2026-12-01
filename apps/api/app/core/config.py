@@ -40,6 +40,51 @@ class Settings(BaseSettings):
     db_max_overflow: int = 20
     db_use_null_pool: bool = False
 
+    @staticmethod
+    def extract_asyncpg_ssl_config(url: str) -> tuple[str, dict[str, object]]:
+        """Normalize an async DB URL and extract explicit SSL connect_args for asyncpg."""
+        import ssl
+
+        if not url:
+            return url, {}
+        if url.startswith("postgres://"):
+            url = url.replace("postgres://", "postgresql+asyncpg://", 1)
+        elif url.startswith("postgresql://") and not url.startswith("postgresql+"):
+            url = url.replace("postgresql://", "postgresql+asyncpg://", 1)
+        elif url.startswith("sqlite://") and not url.startswith("sqlite+"):
+            url = url.replace("sqlite://", "sqlite+aiosqlite://", 1)
+
+        connect_args: dict[str, object] = {}
+        if "asyncpg" in url and "?" in url:
+            parsed = urlparse(url)
+            if parsed.query:
+                query_params = parse_qs(parsed.query)
+                clean_params: dict[str, list[str]] = {}
+                ssl_mode: str | None = None
+                for k, val in query_params.items():
+                    mode = val[0] if isinstance(val, list) and val else str(val)
+                    if k in {"sslmode", "ssl"}:
+                        ssl_mode = mode.lower()
+                    elif k in {"channel_binding", "target_session_attrs", "gssencmode"}:
+                        continue
+                    else:
+                        clean_params[k] = val
+
+                if ssl_mode in {"verify-full", "verify-ca"}:
+                    ctx = ssl.create_default_context()
+                    if ssl_mode == "verify-ca":
+                        ctx.check_hostname = False
+                    connect_args["ssl"] = ctx
+                elif ssl_mode in {"require", "prefer", "true", "1"}:
+                    connect_args["ssl"] = "require"
+                elif ssl_mode in {"disable", "false", "0"}:
+                    connect_args["ssl"] = False
+
+                new_query = urlencode(clean_params, doseq=True)
+                url = urlunparse(parsed._replace(query=new_query))
+
+        return url, connect_args
+
     @field_validator("database_url", mode="before")
     @classmethod
     def assemble_database_url(cls, v: str) -> str:
@@ -58,9 +103,13 @@ class Settings(BaseSettings):
                     clean_params = {}
                     for k, val in query_params.items():
                         if k == "sslmode":
-                            mode = val[0] if isinstance(val, list) and val else str(val)
-                            if mode in ("require", "verify-ca", "verify-full", "prefer"):
+                            mode = (val[0] if isinstance(val, list) and val else str(val)).lower()
+                            if mode in ("verify-full", "verify-ca"):
+                                clean_params["ssl"] = [mode]
+                            elif mode in ("require", "prefer"):
                                 clean_params["ssl"] = ["require"]
+                            elif mode == "disable":
+                                clean_params["ssl"] = ["disable"]
                         elif k == "ssl":
                             clean_params["ssl"] = val
                         elif k in {"channel_binding", "target_session_attrs", "gssencmode"}:
@@ -82,10 +131,20 @@ class Settings(BaseSettings):
     @field_validator("cors_origins", mode="before")
     @classmethod
     def assemble_cors_origins(cls, v: str | list[str]) -> list[str]:
-        if isinstance(v, str) and not v.startswith("["):
-            return [i.strip() for i in v.split(",") if i.strip()]
+        import json
+
+        if isinstance(v, str):
+            raw = v.strip()
+            if raw.startswith("["):
+                try:
+                    parsed = json.loads(raw)
+                    if isinstance(parsed, list):
+                        return [str(i).strip().rstrip("/") for i in parsed if str(i).strip()]
+                except json.JSONDecodeError:
+                    pass
+            return [i.strip().rstrip("/") for i in raw.split(",") if i.strip()]
         elif isinstance(v, list):
-            return v
+            return [str(i).strip().rstrip("/") for i in v if str(i).strip()]
         return ["http://localhost:3001", "http://127.0.0.1:3001"]
 
     # AI Configuration (via LiteLLM)
@@ -121,7 +180,15 @@ class Settings(BaseSettings):
     audio_dir: Path = BASE_DIR / "media" / "audio"
     images_dir: Path = BASE_DIR / "media" / "images"
 
-    # Generation Rate Limit (per minute)
+    # Generation Rate Limit (per minute) & Security
     generation_rate_limit: int = 10
+    tts_rate_limit: int = 30
+    api_admin_token: str = ""
+    protect_destructive_routes: bool = True
+    protect_ai_generation: bool = False
+    trust_proxy_headers: bool = False
+    max_request_body_bytes: int = 256_000
+    upstash_redis_rest_url: str = ""
+    upstash_redis_rest_token: str = ""
 
 settings = Settings()

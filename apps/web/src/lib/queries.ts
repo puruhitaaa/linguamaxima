@@ -62,6 +62,13 @@ export const queryKeys = {
   ) => ["flashcards", "all", filters] as const,
   infiniteStories: (filters?: Omit<StoryFilters, "page">) =>
     ["stories", "infinite", filters] as const,
+  infiniteWords: (filters?: {
+    lang?: string;
+    level?: string;
+    page_size?: number;
+    pos?: string;
+    search?: string;
+  }) => ["words", "infinite", filters] as const,
   journey: (id: number | string) => ["journey", String(id)] as const,
   journeys: (filters?: {
     cefr_level?: string;
@@ -86,7 +93,7 @@ export const queryKeys = {
     page_size?: number;
     pos?: string;
     search?: string;
-  }) => ["words", filters] as const,
+  }) => ["words", "page", filters] as const,
 };
 
 function updateStoriesCaches(
@@ -166,6 +173,7 @@ export function useLanguages() {
   return useQuery({
     queryFn: () => api.getLanguages(),
     queryKey: queryKeys.languages,
+    staleTime: 30 * 60 * 1000,
   });
 }
 
@@ -173,6 +181,7 @@ export function useLanguagePairs() {
   return useQuery({
     queryFn: () => api.getLanguagePairs(),
     queryKey: queryKeys.languagePairs,
+    staleTime: 10 * 60 * 1000,
   });
 }
 
@@ -201,6 +210,7 @@ export function useCategories() {
   return useQuery({
     queryFn: () => api.getCategories(),
     queryKey: queryKeys.categories,
+    staleTime: 30 * 60 * 1000,
   });
 }
 
@@ -211,17 +221,27 @@ export function useProgress(filters?: FlashcardScopeFilters) {
   });
 }
 
-export function useDueFlashcards(filters?: FlashcardScopeFilters) {
+export function useDueFlashcards(
+  filters?: FlashcardScopeFilters,
+  options?: { enabled?: boolean }
+) {
   return useQuery({
+    enabled: options?.enabled ?? true,
     queryFn: () => api.getDueFlashcards(filters),
     queryKey: queryKeys.dueFlashcards(filters),
   });
 }
 
 export function useAllFlashcards(
-  filters?: FlashcardScopeFilters & { search?: string }
+  filters?: FlashcardScopeFilters & {
+    limit?: number;
+    page?: number;
+    search?: string;
+  },
+  options?: { enabled?: boolean }
 ) {
   return useQuery({
+    enabled: options?.enabled ?? true,
     queryFn: () => api.getAllFlashcards(filters),
     queryKey: queryKeys.flashcards(filters),
   });
@@ -698,7 +718,7 @@ export function useInfiniteWords(filters?: {
         page: pageParam,
         page_size: pageSize,
       }),
-    queryKey: queryKeys.words(filters),
+    queryKey: queryKeys.infiniteWords(filters),
   });
 }
 
@@ -758,10 +778,10 @@ export function useSaveWordFlashcard() {
       const previousInfiniteWords = queryClient.getQueriesData<
         InfiniteData<WordListResponse>
       >({
-        queryKey: ["words"],
+        queryKey: ["words", "infinite"],
       });
       const previousWords = queryClient.getQueriesData<WordListResponse>({
-        queryKey: ["words"],
+        queryKey: ["words", "page"],
       });
 
       for (const [key, data] of previousInfiniteWords) {
@@ -904,6 +924,8 @@ export function useDeleteJourney() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["journeys"] });
+      queryClient.invalidateQueries({ queryKey: ["flashcards"] });
+      queryClient.invalidateQueries({ queryKey: ["progress"] });
       toast.success("Learning journey deleted");
     },
   });

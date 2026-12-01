@@ -1,8 +1,12 @@
 
-from fastapi import APIRouter, Depends, Query, status
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.core.rate_limit import enforce_ai_rate_limit
+from app.core.security import require_ai_access, require_destructive_access
 from app.models import CEFRLevel, JourneyStatus
 from app.schemas import (
     FlashcardResponse,
@@ -24,7 +28,11 @@ from app.services.journey_service import journey_service
 router = APIRouter(prefix="/journeys", tags=["Learning Journeys"])
 
 
-@router.post("/clarify", response_model=JourneyClarifyResponse)
+@router.post(
+    "/clarify",
+    response_model=JourneyClarifyResponse,
+    dependencies=[Depends(require_ai_access), Depends(enforce_ai_rate_limit)],
+)
 async def clarify_learning_purpose(
     req: JourneyClarifyRequest,
     db: AsyncSession = Depends(get_db),
@@ -32,7 +40,11 @@ async def clarify_learning_purpose(
     return await journey_service.clarify_purpose(db, req)
 
 
-@router.post("/preview-prompt", response_model=JourneyPromptPreviewResponse)
+@router.post(
+    "/preview-prompt",
+    response_model=JourneyPromptPreviewResponse,
+    dependencies=[Depends(require_ai_access), Depends(enforce_ai_rate_limit)],
+)
 async def preview_synthesized_prompt(
     req: JourneyPromptPreviewRequest,
     db: AsyncSession = Depends(get_db),
@@ -40,7 +52,11 @@ async def preview_synthesized_prompt(
     return await journey_service.preview_prompt(db, req)
 
 
-@router.post("/generate", response_model=JourneyDetailResponse)
+@router.post(
+    "/generate",
+    response_model=JourneyDetailResponse,
+    dependencies=[Depends(require_ai_access), Depends(enforce_ai_rate_limit)],
+)
 async def generate_learning_journey(
     req: JourneyGenerateRequest,
     db: AsyncSession = Depends(get_db),
@@ -50,19 +66,37 @@ async def generate_learning_journey(
 
 @router.get("", response_model=list[JourneyListItemResponse])
 async def list_learning_journeys(
-    search: str | None = Query(None, description="Search by title, goal, sector, or vocabulary"),
-    target_language_code: str | None = Query(None, description="Filter by target language code"),
-    origin_language_code: str | None = Query(None, description="Filter by origin language code"),
+    response: Response,
+    search: str | None = Query(
+        None, max_length=120, description="Search by title, goal, sector, or vocabulary"
+    ),
+    target_language_code: str | None = Query(
+        None, min_length=2, max_length=10, description="Filter by target language code"
+    ),
+    origin_language_code: str | None = Query(
+        None, min_length=2, max_length=10, description="Filter by origin language code"
+    ),
     cefr_level: CEFRLevel | None = Query(None, description="Filter by CEFR level"),
     journey_status: JourneyStatus | None = Query(None, alias="status", description="Filter by status"),
     is_pinned: bool | None = Query(None, description="Filter by pinned state"),
-    sort_by: str = Query(
+    sort_by: Literal[
+        "recent",
+        "progress_desc",
+        "progress_asc",
+        "newest",
+        "oldest",
+        "level_asc",
+        "level_desc",
+        "title_asc",
+    ] = Query(
         "recent",
         description="Sort order: recent, progress_desc, progress_asc, newest, oldest, level_asc, level_desc, title_asc",
     ),
+    page: int = Query(1, ge=1),
+    limit: int = Query(50, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
 ):
-    return await journey_service.list_journeys(
+    items, total = await journey_service.list_journeys(
         session=db,
         search=search,
         target_language_code=target_language_code,
@@ -71,7 +105,13 @@ async def list_learning_journeys(
         status=journey_status,
         is_pinned=is_pinned,
         sort_by=sort_by,
+        page=page,
+        limit=limit,
     )
+    response.headers["X-Total-Count"] = str(total)
+    response.headers["X-Page"] = str(page)
+    response.headers["X-Limit"] = str(limit)
+    return items
 
 
 @router.get("/{journey_id}", response_model=JourneyDetailResponse)
@@ -99,7 +139,11 @@ async def toggle_pin_journey(
     return JourneyPinToggleResponse(journey_id=journey_id, is_pinned=pinned)
 
 
-@router.delete("/{journey_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{journey_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_destructive_access)],
+)
 async def delete_learning_journey(
     journey_id: int,
     db: AsyncSession = Depends(get_db),
@@ -107,7 +151,11 @@ async def delete_learning_journey(
     await journey_service.delete_journey(db, journey_id)
 
 
-@router.post("/{journey_id}/steps/{step_id}/prepare", response_model=JourneyStepPrepareResponse)
+@router.post(
+    "/{journey_id}/steps/{step_id}/prepare",
+    response_model=JourneyStepPrepareResponse,
+    dependencies=[Depends(require_ai_access), Depends(enforce_ai_rate_limit)],
+)
 async def prepare_journey_step(
     journey_id: int,
     step_id: int,
