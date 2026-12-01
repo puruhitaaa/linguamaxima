@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 const SPEAKER_LINE_REGEX = /^(?<speaker>[^:\n\r]{1,40}):\s*(?<text>[\s\S]+)$/u;
 
@@ -179,18 +179,23 @@ function findActiveWordIndex(
     return 0;
   }
 
-  for (let wIdx = 0; wIdx < words.length; wIdx += 1) {
-    const w = words[wIdx];
+  let lo = 0;
+  let hi = words.length - 1;
+  while (lo <= hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    const w = words[mid];
     if (!w) {
-      continue;
+      break;
     }
-    const isLastWord = wIdx === words.length - 1;
-    const isWithinWord =
-      currentTime >= w.startTime &&
-      (isLastWord ? currentTime <= w.endTime + 0.3 : currentTime < w.endTime);
-
-    if (isWithinWord) {
-      return wIdx;
+    const isLastWord = mid === words.length - 1;
+    if (currentTime < w.startTime) {
+      hi = mid - 1;
+    } else if (
+      isLastWord ? currentTime > w.endTime + 0.3 : currentTime >= w.endTime
+    ) {
+      lo = mid + 1;
+    } else {
+      return mid;
     }
   }
 
@@ -206,19 +211,24 @@ function findActiveIndices(
     return { activeParagraphIndex: 0, activeWordIndex: 0 };
   }
 
-  for (let pIdx = 0; pIdx < paragraphs.length; pIdx += 1) {
-    const p = paragraphs[pIdx];
+  let lo = 0;
+  let hi = paragraphs.length - 1;
+  while (lo <= hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    const p = paragraphs[mid];
     if (!p) {
-      continue;
+      break;
     }
-    const isLastPara = pIdx === paragraphs.length - 1;
-    const isWithinPara =
-      currentTime >= p.startTime &&
-      (isLastPara ? currentTime <= p.endTime + 0.5 : currentTime < p.endTime);
-
-    if (isWithinPara) {
+    const isLastPara = mid === paragraphs.length - 1;
+    if (currentTime < p.startTime) {
+      hi = mid - 1;
+    } else if (
+      isLastPara ? currentTime > p.endTime + 0.5 : currentTime >= p.endTime
+    ) {
+      lo = mid + 1;
+    } else {
       return {
-        activeParagraphIndex: pIdx,
+        activeParagraphIndex: mid,
         activeWordIndex: findActiveWordIndex(p.words, currentTime),
       };
     }
@@ -243,13 +253,13 @@ export function useStoryAudioSync({
   duration,
   isPlaying,
 }: UseStoryAudioSyncOptions) {
-  const [highlightWords, setHighlightWords] = useState<boolean>(() =>
-    getStoredBoolean(STORAGE_KEY_WORD_HIGHLIGHT, true)
-  );
+  const [highlightWords, setHighlightWords] = useState<boolean>(true);
+  const [highlightStoryItem, setHighlightStoryItem] = useState<boolean>(true);
 
-  const [highlightStoryItem, setHighlightStoryItem] = useState<boolean>(() =>
-    getStoredBoolean(STORAGE_KEY_ITEM_OUTLINE, true)
-  );
+  useEffect(() => {
+    setHighlightWords(getStoredBoolean(STORAGE_KEY_WORD_HIGHLIGHT, true));
+    setHighlightStoryItem(getStoredBoolean(STORAGE_KEY_ITEM_OUTLINE, true));
+  }, []);
 
   const toggleHighlightWords = useCallback((enabled: boolean) => {
     setHighlightWords(enabled);

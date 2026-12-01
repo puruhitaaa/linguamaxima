@@ -211,19 +211,26 @@ class StoryService:
             required_vocabulary=required_vocabulary,
         )
 
-        # 2. Cover image fetch (in background/async)
-        image_url = await image_service.fetch_story_image(
-            category_slug=req.category_slug, query=bundle.title
+        # 2 & 3. Cover image fetch + story audio generation in parallel
+        image_res, audio_res = await asyncio.gather(
+            image_service.fetch_story_image(
+                category_slug=req.category_slug, query=bundle.title
+            ),
+            tts_service.generate_story_audio(
+                text=bundle.content,
+                language=req.target_language_code,
+                speaker_gender=bundle.speaker_gender,
+                speaker_name=bundle.speaker_name,
+                speaker_genders=bundle.speaker_genders,
+            ),
+            return_exceptions=True,
         )
-
-        # 3. Audio generation for full story (multi-actor dialogue or gender-matched monologue)
-        audio_url = await tts_service.generate_story_audio(
-            text=bundle.content,
-            language=req.target_language_code,
-            speaker_gender=bundle.speaker_gender,
-            speaker_name=bundle.speaker_name,
-            speaker_genders=bundle.speaker_genders,
+        image_url = (
+            image_res
+            if isinstance(image_res, str)
+            else "https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?w=800&auto=format&fit=crop&q=80"
         )
+        audio_url = audio_res if isinstance(audio_res, str) or audio_res is None else None
 
         # 4. Generate audio for vocabulary words (bounded concurrency to avoid edge-tts spikes)
         tts_semaphore = asyncio.Semaphore(5)
@@ -309,8 +316,9 @@ class QuizService:
 
         results = []
         correct_count = 0
+        deduped_answers = {sub.question_id: sub for sub in req.answers}
 
-        for submission in req.answers:
+        for submission in deduped_answers.values():
             quiz = quiz_map.get(submission.question_id)
             if not quiz:
                 continue
@@ -418,6 +426,11 @@ class FlashcardService:
             word=word_resp,
             journey_vocabulary_id=fc.journey_vocabulary_id,
             journey_vocabulary=journey_vocab_resp,
+            snapshot_word=fc.snapshot_word,
+            snapshot_translation=fc.snapshot_translation,
+            snapshot_meta=fc.snapshot_meta,
+            origin_language_code=fc.origin_language_code,
+            target_language_code=fc.target_language_code,
             ease_factor=fc.ease_factor,
             interval_days=fc.interval_days,
             repetitions=fc.repetitions,
@@ -431,11 +444,13 @@ class FlashcardService:
         session: AsyncSession,
         origin_language_code: str | None = None,
         target_language_code: str | None = None,
+        limit: int = 100,
     ) -> list[FlashcardResponse]:
         flashcards = await flashcard_repo.get_due_flashcards(
             session,
             origin_language_code=origin_language_code,
             target_language_code=target_language_code,
+            limit=limit,
         )
         return [self._format_flashcard(fc) for fc in flashcards]
 
@@ -445,14 +460,18 @@ class FlashcardService:
         search: str | None = None,
         origin_language_code: str | None = None,
         target_language_code: str | None = None,
-    ) -> list[FlashcardResponse]:
-        flashcards = await flashcard_repo.get_all_flashcards(
+        page: int = 1,
+        limit: int = 100,
+    ) -> tuple[list[FlashcardResponse], int]:
+        flashcards, total = await flashcard_repo.get_all_flashcards(
             session,
             search=search,
             origin_language_code=origin_language_code,
             target_language_code=target_language_code,
+            page=page,
+            limit=limit,
         )
-        return [self._format_flashcard(fc) for fc in flashcards]
+        return [self._format_flashcard(fc) for fc in flashcards], total
 
     async def delete_flashcard(self, session: AsyncSession, flashcard_id: int) -> None:
         deleted = await flashcard_repo.delete_by_id(session, flashcard_id)
@@ -466,17 +485,22 @@ class FlashcardService:
         word_id: int | None = None,
         journey_vocabulary_id: int | None = None,
     ) -> FlashcardResponse:
-        if word_id:
-            fc = await flashcard_repo.save_word_to_flashcard(session, word_id)
-        elif vocabulary_id:
-            fc = await flashcard_repo.save_vocabulary_to_flashcard(session, vocabulary_id)
-        elif journey_vocabulary_id:
-            fc, _ = await flashcard_repo.save_journey_vocabulary_to_flashcard(session, journey_vocabulary_id)
-        else:
-            raise HTTPException(
-                status_code=400,
-                detail="Either vocabulary_id, word_id, or journey_vocabulary_id must be provided",
-            )
+        try:
+            if word_id:
+                fc = await flashcard_repo.save_word_to_flashcard(session, word_id)
+            elif vocabulary_id:
+                fc = await flashcard_repo.save_vocabulary_to_flashcard(session, vocabulary_id)
+            elif journey_vocabulary_id:
+                fc, _ = await flashcard_repo.save_journey_vocabulary_to_flashcard(
+                    session, journey_vocabulary_id
+                )
+            else:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Either vocabulary_id, word_id, or journey_vocabulary_id must be provided",
+                )
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
 
         loaded = await flashcard_repo.get_by_id(session, fc.id)
         return self._format_flashcard(loaded)

@@ -7,6 +7,10 @@ import {
   CardHeader,
   CardTitle,
 } from "@linguamaxima/ui/components/card";
+import {
+  RadioGroup,
+  RadioGroupItem,
+} from "@linguamaxima/ui/components/radio-group";
 import { useNavigate } from "@tanstack/react-router";
 import {
   ArrowRight,
@@ -20,14 +24,16 @@ import {
   EyeOff,
   Layers,
   Loader2,
+  RotateCcw,
   Sparkles,
   Volume2,
   XCircle,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { playPronunciationAudio } from "../lib/audio";
+import { getGenderBadge } from "../lib/flashcard-utils";
 import { useTranslation } from "../lib/i18n";
 import {
   useCompleteJourneyStep,
@@ -50,24 +56,11 @@ interface JourneyStepWorkspaceProps {
   step: JourneyStepItem;
 }
 
-const GENDER_COLORS: Record<string, string> = {
-  das: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
-  der: "bg-sky-500/15 text-sky-300 border-sky-500/30",
-  die: "bg-rose-500/15 text-rose-300 border-rose-500/30",
-};
-
 const STEP_TYPE_BADGES: Record<JourneyStepType, string> = {
   checkpoint: "Milestone Checkpoint",
   story_lesson: "Contextual Story Lesson",
   vocab_pack: "Vocabulary Pack",
 };
-
-function getGenderColor(gender?: string | null): string {
-  if (gender && GENDER_COLORS[gender]) {
-    return GENDER_COLORS[gender];
-  }
-  return "bg-neutral-800 text-neutral-300 border-neutral-700";
-}
 
 function getCheckpointOptionClass(
   isSelected: boolean,
@@ -75,15 +68,15 @@ function getCheckpointOptionClass(
   isWrongSelected: boolean
 ): string {
   if (isCorrectOption) {
-    return "border-emerald-500 bg-emerald-500/15 text-emerald-200";
+    return "border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-200 ring-1 ring-emerald-500/40";
   }
   if (isWrongSelected) {
-    return "border-rose-500 bg-rose-500/15 text-rose-200";
+    return "border-rose-500 bg-rose-500/15 text-rose-700 dark:text-rose-200 ring-1 ring-rose-500/40";
   }
   if (isSelected) {
-    return "border-sky-500 bg-sky-500/15 text-white";
+    return "border-sky-500 bg-sky-500/15 text-sky-700 dark:text-sky-200 ring-1 ring-sky-500/40";
   }
-  return "border-neutral-800 bg-neutral-900 text-neutral-200 hover:border-neutral-700";
+  return "border-border bg-card text-foreground hover:bg-muted/70";
 }
 
 function getCompleteButtonLabel(
@@ -121,7 +114,7 @@ function VocabCardGrid({
   recallMode,
   revealedIds,
   playingVocabId,
-  isSavingOne,
+  savingVocabId,
   onToggleReveal,
   onPlayAudio,
   onSaveOne,
@@ -131,7 +124,7 @@ function VocabCardGrid({
   recallMode: boolean;
   revealedIds: Set<number>;
   playingVocabId: number | null;
-  isSavingOne: boolean;
+  savingVocabId: number | null;
   onToggleReveal: (vocabId: number) => void;
   onPlayAudio: (vocab: JourneyVocabularyItem) => void;
   onSaveOne: (vocab: JourneyVocabularyItem) => void;
@@ -139,13 +132,13 @@ function VocabCardGrid({
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <h4 className="text-xs font-bold uppercase tracking-wider text-neutral-400">
+        <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
           {stepType === "story_lesson"
             ? `Target Vocabulary Used in This Story (${vocabularies.length})`
             : `Target Domain Vocabulary (${vocabularies.length})`}
         </h4>
         {recallMode && (
-          <span className="text-xs text-amber-300">
+          <span className="text-xs text-amber-600 dark:text-amber-300">
             Click reveal button on any card to check meaning
           </span>
         )}
@@ -155,36 +148,36 @@ function VocabCardGrid({
         {vocabularies.map((vocab) => {
           const isHidden = recallMode && !revealedIds.has(vocab.id);
           const isPlaying = playingVocabId === vocab.id;
+          const isSavingThis = savingVocabId === vocab.id;
+          const genderBadge = getGenderBadge(vocab.gender);
 
           return (
             <div
               key={vocab.id}
-              className="rounded-xl border border-neutral-800 bg-neutral-950/90 hover:border-neutral-700 p-4 space-y-2.5 transition-colors"
+              className="rounded-xl border border-border bg-background/80 hover:border-ring/50 p-4 space-y-2.5 transition-colors"
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="space-y-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {vocab.gender && (
+                    {genderBadge && (
                       <Badge
                         variant="outline"
-                        className={`text-[10px] px-1.5 py-0 h-5 font-bold ${getGenderColor(
-                          vocab.gender
-                        )}`}
+                        className={`text-[10px] px-1.5 py-0 h-5 font-bold ${genderBadge.className}`}
                       >
-                        {vocab.gender}
+                        {genderBadge.label}
                       </Badge>
                     )}
-                    <span className="text-base font-bold text-white">
+                    <span className="text-base font-bold text-foreground">
                       {vocab.word}
                     </span>
                     {vocab.part_of_speech && (
-                      <span className="text-[11px] text-neutral-400">
+                      <span className="text-[11px] text-muted-foreground">
                         ({vocab.part_of_speech})
                       </span>
                     )}
                   </div>
                   {vocab.phonetic && (
-                    <p className="text-xs font-mono text-neutral-400">
+                    <p className="text-xs font-mono text-muted-foreground">
                       /{vocab.phonetic}/
                     </p>
                   )}
@@ -199,8 +192,8 @@ function VocabCardGrid({
                     onClick={() => onPlayAudio(vocab)}
                     className={`size-8 rounded-lg cursor-pointer ${
                       isPlaying
-                        ? "text-sky-400 bg-sky-500/15"
-                        : "text-neutral-300 hover:text-white hover:bg-neutral-800"
+                        ? "text-sky-600 dark:text-sky-400 bg-sky-500/15"
+                        : "text-muted-foreground hover:text-foreground hover:bg-muted"
                     }`}
                   >
                     <Volume2 className="size-4" />
@@ -211,12 +204,12 @@ function VocabCardGrid({
                     size="icon"
                     variant="ghost"
                     aria-label={`Save ${vocab.word} to flashcards`}
-                    disabled={vocab.is_saved_as_flashcard || isSavingOne}
+                    disabled={vocab.is_saved_as_flashcard || isSavingThis}
                     onClick={() => onSaveOne(vocab)}
                     className={`size-8 rounded-lg cursor-pointer ${
                       vocab.is_saved_as_flashcard
-                        ? "text-emerald-400 bg-emerald-500/10"
-                        : "text-neutral-300 hover:text-sky-300 hover:bg-neutral-800"
+                        ? "text-emerald-600 dark:text-emerald-400 bg-emerald-500/10"
+                        : "text-muted-foreground hover:text-sky-600 dark:hover:text-sky-300 hover:bg-muted"
                     }`}
                   >
                     {vocab.is_saved_as_flashcard ? (
@@ -228,12 +221,12 @@ function VocabCardGrid({
                 </div>
               </div>
 
-              <div className="text-sm font-medium text-sky-300">
+              <div className="text-sm font-medium text-sky-600 dark:text-sky-300">
                 {isHidden ? (
                   <button
                     type="button"
                     onClick={() => onToggleReveal(vocab.id)}
-                    className="inline-flex items-center gap-1.5 rounded-md bg-neutral-800 hover:bg-neutral-700 px-2.5 py-1 text-xs text-neutral-200 transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-md bg-muted hover:bg-muted/80 px-2.5 py-1 text-xs text-foreground transition-colors cursor-pointer"
                   >
                     <Eye className="size-3.5" />
                     <span>Reveal translation</span>
@@ -244,12 +237,12 @@ function VocabCardGrid({
               </div>
 
               {vocab.example_sentence && !isHidden && (
-                <div className="pt-2 border-t border-neutral-800/80 space-y-0.5 text-xs">
-                  <p className="text-neutral-200 leading-relaxed">
+                <div className="pt-2 border-t border-border/80 space-y-0.5 text-xs">
+                  <p className="text-foreground/90 leading-relaxed">
                     “{vocab.example_sentence}”
                   </p>
                   {vocab.example_translation && (
-                    <p className="text-neutral-400">
+                    <p className="text-muted-foreground">
                       {vocab.example_translation}
                     </p>
                   )}
@@ -277,18 +270,18 @@ function StoryLessonBanner({
   const isReady = Boolean(step.is_story_prepared && step.story_id);
 
   return (
-    <div className="rounded-2xl border border-sky-500/25 bg-gradient-to-br from-sky-500/10 via-neutral-950 to-neutral-950 p-5 space-y-4">
+    <div className="rounded-2xl border border-sky-500/25 bg-gradient-to-br from-sky-500/10 via-card to-card p-5 space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
-          <div className="flex items-center gap-2 text-sm font-bold text-white">
-            <BookOpen className="size-4 text-sky-400" />
+          <div className="flex items-center gap-2 text-sm font-bold text-foreground">
+            <BookOpen className="size-4 text-sky-600 dark:text-sky-400" />
             <span>
               {isReady
                 ? "Your Contextual Story Is Ready"
                 : "Generate Personalized Story & Audio"}
             </span>
           </div>
-          <p className="text-xs text-neutral-300 leading-relaxed max-w-xl">
+          <p className="text-xs text-muted-foreground leading-relaxed max-w-xl">
             {isReady
               ? "Open LinguaMaxima's interactive reader with clickable vocabulary definitions, parallel translations, and neural audio narration."
               : "When you are ready, we will generate an authentic scenario story weaving every target vocabulary word above into context, complete with audio narration."}
@@ -335,20 +328,26 @@ function CheckpointQuizSection({
   selectedAnswers,
   checkpointResult,
   nextStep,
+  retryLabel,
   onSelectAnswer,
+  onRetryCheckpoint,
   onSelectNextStep,
 }: {
   step: JourneyStepItem;
   selectedAnswers: Record<string, string>;
   checkpointResult: JourneyStepCompleteResult | null;
   nextStep: JourneyStepItem | null;
+  retryLabel: string;
   onSelectAnswer: (questionId: string, option: string) => void;
+  onRetryCheckpoint: () => void;
   onSelectNextStep: (stepId: number) => void;
 }) {
+  const isGraded = Boolean(checkpointResult);
+
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-neutral-400">
-        <ClipboardCheck className="size-4 text-emerald-400" />
+      <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+        <ClipboardCheck className="size-4 text-emerald-600 dark:text-emerald-400" />
         <span>
           Situational & Vocabulary Check ({step.checkpoint_questions.length}{" "}
           questions)
@@ -357,10 +356,10 @@ function CheckpointQuizSection({
 
       {checkpointResult && (
         <div
-          className={`rounded-xl border p-4 flex items-center justify-between gap-4 ${
+          className={`rounded-xl border p-4 flex flex-wrap items-center justify-between gap-4 ${
             checkpointResult.passed
-              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-200"
-              : "border-amber-500/40 bg-amber-500/10 text-amber-200"
+              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-200"
+              : "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-200"
           }`}
         >
           <div className="space-y-0.5">
@@ -374,17 +373,29 @@ function CheckpointQuizSection({
               the next step.
             </p>
           </div>
-          {nextStep && (
+          <div className="flex items-center gap-2 shrink-0">
             <Button
               type="button"
               size="sm"
-              onClick={() => onSelectNextStep(nextStep.id)}
-              className="bg-emerald-500 hover:bg-emerald-600 text-white font-semibold gap-1.5 shrink-0 cursor-pointer"
+              variant="outline"
+              onClick={onRetryCheckpoint}
+              className="gap-1.5 cursor-pointer"
             >
-              <span>Next Step</span>
-              <ArrowRight className="size-3.5" />
+              <RotateCcw className="size-3.5" />
+              <span>{retryLabel}</span>
             </Button>
-          )}
+            {nextStep && (
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => onSelectNextStep(nextStep.id)}
+                className="bg-emerald-500 hover:bg-emerald-600 text-white font-semibold gap-1.5 cursor-pointer"
+              >
+                <span>Next Step</span>
+                <ArrowRight className="size-3.5" />
+              </Button>
+            )}
+          </div>
         </div>
       )}
 
@@ -398,24 +409,33 @@ function CheckpointQuizSection({
           return (
             <div
               key={question.id}
-              className="rounded-xl border border-neutral-800 bg-neutral-950 p-4 space-y-3"
+              className="rounded-xl border border-border bg-background/80 p-4 space-y-3"
             >
               <div className="space-y-1">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-400">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                   Question {qIndex + 1} · {question.question_type}
                 </span>
-                <p className="text-sm font-semibold text-white">
+                <p className="text-sm font-semibold text-foreground">
                   {question.question}
                 </p>
                 {question.question_translated && (
-                  <p className="text-xs text-neutral-400">
+                  <p className="text-xs text-muted-foreground">
                     {question.question_translated}
                   </p>
                 )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {question.options.map((option) => {
+              <RadioGroup
+                value={chosen ?? ""}
+                onValueChange={(val) =>
+                  onSelectAnswer(question.id, String(val))
+                }
+                disabled={isGraded}
+                aria-label={question.question}
+                className="grid grid-cols-1 sm:grid-cols-2 gap-2"
+              >
+                {question.options.map((option, optIdx) => {
+                  const optId = `checkpoint-${step.id}-${question.id}-${optIdx}`;
                   const isSelected = chosen === option;
                   const isCorrectOption = Boolean(
                     graded && graded.correct_answer === option
@@ -425,30 +445,38 @@ function CheckpointQuizSection({
                   );
 
                   return (
-                    <button
+                    <label
                       key={option}
-                      type="button"
-                      onClick={() => onSelectAnswer(question.id, option)}
-                      className={`text-left px-3.5 py-2.5 rounded-lg border text-xs font-medium transition-colors flex items-center justify-between gap-2 cursor-pointer ${getCheckpointOptionClass(
+                      htmlFor={optId}
+                      className={`text-left px-3.5 py-2.5 rounded-lg border text-xs font-medium transition-colors flex items-center justify-between gap-2 ${
+                        isGraded ? "cursor-default" : "cursor-pointer"
+                      } ${getCheckpointOptionClass(
                         isSelected,
                         isCorrectOption,
                         isWrongSelected
                       )}`}
                     >
-                      <span>{option}</span>
-                      {isCorrectOption && (
-                        <Check className="size-4 text-emerald-400 shrink-0" />
-                      )}
-                      {isWrongSelected && (
-                        <XCircle className="size-4 text-rose-400 shrink-0" />
-                      )}
-                    </button>
+                      <span className="flex-1">{option}</span>
+                      <span className="flex items-center gap-1.5 shrink-0">
+                        {isCorrectOption && (
+                          <Check className="size-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        )}
+                        {isWrongSelected && (
+                          <XCircle className="size-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                        )}
+                        <RadioGroupItem
+                          id={optId}
+                          value={option}
+                          className="shrink-0"
+                        />
+                      </span>
+                    </label>
                   );
                 })}
-              </div>
+              </RadioGroup>
 
               {graded?.explanation && (
-                <p className="text-xs text-neutral-300 bg-neutral-900 border border-neutral-800 rounded-lg px-3 py-2">
+                <p className="text-xs text-foreground/85 bg-muted/60 border border-border rounded-lg px-3 py-2">
                   {graded.explanation}
                 </p>
               )}
@@ -480,17 +508,17 @@ function StepHeaderSection({
   onSaveAll: () => void;
 }) {
   return (
-    <CardHeader className="border-b border-neutral-800/80 pb-5 space-y-3">
+    <CardHeader className="border-b border-border pb-5 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <Badge
             variant="outline"
-            className="border-sky-500/30 bg-sky-500/10 text-sky-300 text-xs font-semibold"
+            className="border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-300 text-xs font-semibold"
           >
             {STEP_TYPE_BADGES[step.step_type]}
           </Badge>
           {step.is_completed && (
-            <Badge className="bg-emerald-500/15 text-emerald-300 border-emerald-500/30 text-xs gap-1">
+            <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/30 text-xs gap-1">
               <CheckCircle2 className="size-3.5" />
               {completedBadgeLabel}
             </Badge>
@@ -505,7 +533,7 @@ function StepHeaderSection({
                 size="sm"
                 variant="outline"
                 onClick={onToggleRecall}
-                className="border-neutral-700 bg-neutral-950 text-neutral-200 hover:bg-neutral-800 gap-1.5 text-xs cursor-pointer"
+                className="gap-1.5 text-xs cursor-pointer"
               >
                 {recallMode ? (
                   <>
@@ -527,7 +555,7 @@ function StepHeaderSection({
               variant="outline"
               onClick={onSaveAll}
               disabled={isSavingBulk || unsavedCount === 0}
-              className="border-sky-500/30 bg-sky-500/10 text-sky-300 hover:bg-sky-500/20 gap-1.5 text-xs cursor-pointer"
+              className="border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-300 hover:bg-sky-500/20 gap-1.5 text-xs cursor-pointer"
             >
               {isSavingBulk ? (
                 <Loader2 className="size-3.5 animate-spin" />
@@ -545,24 +573,28 @@ function StepHeaderSection({
       </div>
 
       <div className="space-y-1">
-        <CardTitle className="text-xl sm:text-2xl font-bold text-white">
+        <CardTitle className="text-xl sm:text-2xl font-bold text-foreground">
           {step.title}
         </CardTitle>
         {step.title_translated && (
-          <p className="text-sm text-neutral-400">{step.title_translated}</p>
+          <p className="text-sm text-muted-foreground">
+            {step.title_translated}
+          </p>
         )}
         {step.description && (
-          <CardDescription className="text-neutral-300 pt-1 leading-relaxed">
+          <CardDescription className="pt-1 leading-relaxed">
             {step.description}
           </CardDescription>
         )}
       </div>
 
       {step.grammar_focus && (
-        <div className="rounded-xl border border-indigo-500/25 bg-indigo-500/10 px-3.5 py-2.5 text-xs text-indigo-200 flex items-start gap-2">
-          <Sparkles className="size-4 text-indigo-300 shrink-0 mt-0.5" />
+        <div className="rounded-xl border border-indigo-500/25 bg-indigo-500/10 px-3.5 py-2.5 text-xs text-indigo-700 dark:text-indigo-200 flex items-start gap-2">
+          <Sparkles className="size-4 text-indigo-600 dark:text-indigo-300 shrink-0 mt-0.5" />
           <div>
-            <span className="font-bold text-indigo-100">Grammar Focus: </span>
+            <span className="font-bold text-indigo-800 dark:text-indigo-100">
+              Grammar Focus:{" "}
+            </span>
             <span>{step.grammar_focus}</span>
           </div>
         </div>
@@ -575,72 +607,98 @@ function StepFooterSection({
   step,
   nextStep,
   allQuestionsAnswered,
+  hasCheckpointResult,
   isCompleting,
   completedBadgeLabel,
   completeStepLabel,
+  retryLabel,
   onSubmitCheckpoint,
+  onRetryCheckpoint,
   onCompleteSimpleStep,
 }: {
   step: JourneyStepItem;
   nextStep: JourneyStepItem | null;
   allQuestionsAnswered: boolean;
+  hasCheckpointResult: boolean;
   isCompleting: boolean;
   completedBadgeLabel: string;
   completeStepLabel: string;
+  retryLabel: string;
   onSubmitCheckpoint: () => void;
+  onRetryCheckpoint: () => void;
   onCompleteSimpleStep: () => void;
 }) {
+  const renderFooterAction = () => {
+    if (step.step_type !== "checkpoint") {
+      return (
+        <Button
+          type="button"
+          onClick={onCompleteSimpleStep}
+          disabled={isCompleting}
+          className="bg-emerald-500 hover:bg-emerald-600 text-white font-semibold gap-2 cursor-pointer"
+        >
+          {isCompleting ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <CheckCircle2 className="size-4" />
+          )}
+          <span>
+            {getCompleteButtonLabel(
+              step.is_completed,
+              Boolean(nextStep),
+              completedBadgeLabel,
+              completeStepLabel
+            )}
+          </span>
+        </Button>
+      );
+    }
+
+    if (hasCheckpointResult) {
+      return (
+        <Button
+          type="button"
+          variant="outline"
+          onClick={onRetryCheckpoint}
+          className="font-semibold gap-2 cursor-pointer"
+        >
+          <RotateCcw className="size-4" />
+          <span>{retryLabel}</span>
+        </Button>
+      );
+    }
+
+    return (
+      <Button
+        type="button"
+        onClick={onSubmitCheckpoint}
+        disabled={!allQuestionsAnswered || isCompleting}
+        className="bg-emerald-500 hover:bg-emerald-600 text-white font-semibold gap-2 cursor-pointer"
+      >
+        {isCompleting ? (
+          <Loader2 className="size-4 animate-spin" />
+        ) : (
+          <CheckCircle2 className="size-4" />
+        )}
+        <span>Submit Checkpoint</span>
+      </Button>
+    );
+  };
+
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-neutral-800">
-      <div className="text-xs text-neutral-400">
+    <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-border">
+      <div className="text-xs text-muted-foreground">
         {nextStep ? (
           <span>
             Up next:{" "}
-            <strong className="text-neutral-200">{nextStep.title}</strong>
+            <strong className="text-foreground">{nextStep.title}</strong>
           </span>
         ) : (
           <span>Final step of this learning journey</span>
         )}
       </div>
 
-      <div className="flex items-center gap-2.5">
-        {step.step_type === "checkpoint" ? (
-          <Button
-            type="button"
-            onClick={onSubmitCheckpoint}
-            disabled={!allQuestionsAnswered || isCompleting}
-            className="bg-emerald-500 hover:bg-emerald-600 text-white font-semibold gap-2 cursor-pointer"
-          >
-            {isCompleting ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : (
-              <CheckCircle2 className="size-4" />
-            )}
-            <span>Submit Checkpoint</span>
-          </Button>
-        ) : (
-          <Button
-            type="button"
-            onClick={onCompleteSimpleStep}
-            disabled={isCompleting}
-            className="bg-emerald-500 hover:bg-emerald-600 text-white font-semibold gap-2 cursor-pointer"
-          >
-            {isCompleting ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : (
-              <CheckCircle2 className="size-4" />
-            )}
-            <span>
-              {getCompleteButtonLabel(
-                step.is_completed,
-                Boolean(nextStep),
-                completedBadgeLabel,
-                completeStepLabel
-              )}
-            </span>
-          </Button>
-        )}
-      </div>
+      <div className="flex items-center gap-2.5">{renderFooterAction()}</div>
     </div>
   );
 }
@@ -681,6 +739,14 @@ export function JourneyStepWorkspace({
         };
 
   const [playingVocabId, setPlayingVocabId] = useState<number | null>(null);
+  const cancelAudioRef = useRef<(() => void) | null>(null);
+
+  useEffect(
+    () => () => {
+      cancelAudioRef.current?.();
+    },
+    []
+  );
 
   const prepareStep = usePrepareJourneyStep();
   const completeStep = useCompleteJourneyStep();
@@ -718,8 +784,9 @@ export function JourneyStepWorkspace({
   };
 
   const handlePlayAudio = async (vocab: JourneyVocabularyItem) => {
+    cancelAudioRef.current?.();
     setPlayingVocabId(vocab.id);
-    await playPronunciationAudio({
+    const cleanup = await playPronunciationAudio({
       languageCode: targetLanguageCode,
       onEnd: () => setPlayingVocabId(null),
       onError: () => setPlayingVocabId(null),
@@ -727,6 +794,7 @@ export function JourneyStepWorkspace({
       url: vocab.pronunciation_url,
       word: vocab.word,
     });
+    cancelAudioRef.current = cleanup;
   };
 
   const handleSaveOneVocab = (vocab: JourneyVocabularyItem) => {
@@ -839,6 +907,14 @@ export function JourneyStepWorkspace({
     }
   };
 
+  const handleRetryCheckpoint = () => {
+    updateActiveState((prev) => ({
+      ...prev,
+      checkpointResult: null,
+      selectedAnswers: {},
+    }));
+  };
+
   const unsavedCount = step.vocabularies.filter(
     (v) => !v.is_saved_as_flashcard
   ).length;
@@ -850,7 +926,7 @@ export function JourneyStepWorkspace({
     );
 
   return (
-    <Card className="border-neutral-800 bg-neutral-900/80 text-neutral-100 rounded-2xl shadow-lg">
+    <Card className="border-border bg-card text-card-foreground rounded-2xl shadow-lg">
       <StepHeaderSection
         step={step}
         recallMode={activeState.recallMode}
@@ -875,7 +951,11 @@ export function JourneyStepWorkspace({
             recallMode={activeState.recallMode}
             revealedIds={activeState.revealedIds}
             playingVocabId={playingVocabId}
-            isSavingOne={saveVocabFlashcard.isPending}
+            savingVocabId={
+              saveVocabFlashcard.isPending
+                ? (saveVocabFlashcard.variables?.vocabId ?? null)
+                : null
+            }
             onToggleReveal={handleToggleReveal}
             onPlayAudio={(v) => {
               handlePlayAudio(v);
@@ -901,6 +981,7 @@ export function JourneyStepWorkspace({
             selectedAnswers={activeState.selectedAnswers}
             checkpointResult={activeState.checkpointResult}
             nextStep={nextStep}
+            retryLabel={t("journeys.retryCheckpoint")}
             onSelectAnswer={(questionId, option) =>
               updateActiveState((prev) => ({
                 ...prev,
@@ -910,6 +991,7 @@ export function JourneyStepWorkspace({
                 },
               }))
             }
+            onRetryCheckpoint={handleRetryCheckpoint}
             onSelectNextStep={onSelectStepId}
           />
         )}
@@ -918,12 +1000,15 @@ export function JourneyStepWorkspace({
           step={step}
           nextStep={nextStep}
           allQuestionsAnswered={allQuestionsAnswered}
+          hasCheckpointResult={Boolean(activeState.checkpointResult)}
           isCompleting={completeStep.isPending}
           completedBadgeLabel={t("journeys.completedBadge")}
           completeStepLabel={t("journeys.completeStepBtn")}
+          retryLabel={t("journeys.retryCheckpoint")}
           onSubmitCheckpoint={() => {
             handleSubmitCheckpoint();
           }}
+          onRetryCheckpoint={handleRetryCheckpoint}
           onCompleteSimpleStep={() => {
             handleCompleteSimpleStep();
           }}

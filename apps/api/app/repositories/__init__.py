@@ -2,8 +2,9 @@ import math
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import and_, desc, func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload, selectinload
+from sqlalchemy.orm import aliased, defer, joinedload, selectinload
 
 from app.models import (
     Category,
@@ -13,6 +14,7 @@ from app.models import (
     JourneyVocabulary,
     Language,
     LanguagePair,
+    LearningJourney,
     Quiz,
     Story,
     UserProgress,
@@ -20,6 +22,10 @@ from app.models import (
     Word,
 )
 from app.schemas import GeneratedStoryBundle
+
+
+def _escape_like(term: str) -> str:
+    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 # ----------------- Languages Repo -----------------
@@ -60,20 +66,24 @@ class LanguageRepository:
     async def get_pair_by_codes(
         self, session: AsyncSession, origin_code: str, target_code: str
     ) -> LanguagePair | None:
+        origin_alias = aliased(Language)
+        target_alias = aliased(Language)
         stmt = (
             select(LanguagePair)
-            .join(Language, LanguagePair.origin_language_id == Language.id)
-            .where(Language.code == origin_code)
+            .join(origin_alias, LanguagePair.origin_language_id == origin_alias.id)
+            .join(target_alias, LanguagePair.target_language_id == target_alias.id)
+            .where(
+                origin_alias.code == origin_code,
+                target_alias.code == target_code,
+            )
             .options(
                 joinedload(LanguagePair.origin_language),
                 joinedload(LanguagePair.target_language),
             )
+            .limit(1)
         )
         result = await session.execute(stmt)
-        for pair in result.scalars().all():
-            if pair.target_language and pair.target_language.code == target_code:
-                return pair
-        return None
+        return result.scalar_one_or_none()
 
     async def get_or_create_pair(
         self, session: AsyncSession, origin_code: str, target_code: str
@@ -141,8 +151,10 @@ class StoryRepository:
         if category_slug:
             query = query.join(Category).where(Category.slug == category_slug)
         if search:
+            safe_search = _escape_like(search)
             query = query.where(
-                (Story.title.ilike(f"%{search}%")) | (Story.title_translated.ilike(f"%{search}%"))
+                (Story.title.ilike(f"%{safe_search}%", escape="\\"))
+                | (Story.title_translated.ilike(f"%{safe_search}%", escape="\\"))
             )
 
         if language_pair_id:
@@ -179,9 +191,11 @@ class StoryRepository:
         count_res = await session.execute(count_stmt)
         total = count_res.scalar() or 0
 
-        # Fetch page with category and progress
+        # Fetch page with category and progress, deferring heavy full-text columns
         query = (
             query.options(
+                defer(Story.content),
+                defer(Story.content_translated),
                 joinedload(Story.category),
                 joinedload(Story.language_pair),
                 selectinload(Story.progress),
@@ -377,25 +391,56 @@ def _flashcard_language_condition(
     origin_language_code: str | None = None,
     target_language_code: str | None = None,
 ):
-    """Build an OR condition matching flashcards from either story vocabulary or target-language dictionary words."""
+    """Build an OR condition matching flashcards across story, dictionary, journey, and snapshot cards."""
     vocab_conds = []
+    journey_conds = []
+    snapshot_conds = []
     if target_language_code:
         vocab_conds.append(
             Story.language_pair.has(
                 LanguagePair.target_language.has(Language.code == target_language_code)
             )
         )
+        journey_conds.append(
+            LearningJourney.language_pair.has(
+                LanguagePair.target_language.has(Language.code == target_language_code)
+            )
+        )
+        snapshot_conds.append(Flashcard.target_language_code == target_language_code)
     if origin_language_code:
         vocab_conds.append(
             Story.language_pair.has(
                 LanguagePair.origin_language.has(Language.code == origin_language_code)
             )
         )
+        journey_conds.append(
+            LearningJourney.language_pair.has(
+                LanguagePair.origin_language.has(Language.code == origin_language_code)
+            )
+        )
+        snapshot_conds.append(Flashcard.origin_language_code == origin_language_code)
 
     branches = []
     if vocab_conds:
         branches.append(
             Flashcard.vocabulary.has(Vocabulary.story.has(and_(*vocab_conds)))
+        )
+    if journey_conds:
+        branches.append(
+            Flashcard.journey_vocabulary.has(
+                JourneyVocabulary.journey_id.in_(
+                    select(LearningJourney.id).where(and_(*journey_conds))
+                )
+            )
+        )
+    if snapshot_conds:
+        branches.append(
+            and_(
+                Flashcard.vocabulary_id.is_(None),
+                Flashcard.word_id.is_(None),
+                Flashcard.journey_vocabulary_id.is_(None),
+                *snapshot_conds,
+            )
         )
     if target_language_code:
         branches.append(
@@ -414,6 +459,7 @@ class FlashcardRepository:
         now: datetime | None = None,
         origin_language_code: str | None = None,
         target_language_code: str | None = None,
+        limit: int = 100,
     ) -> list[Flashcard]:
         if now is None:
             now = datetime.now(UTC)
@@ -431,6 +477,7 @@ class FlashcardRepository:
                 joinedload(Flashcard.journey_vocabulary),
             )
             .order_by(Flashcard.next_review)
+            .limit(limit)
         )
         res = await session.execute(stmt)
         return list(res.scalars().all())
@@ -441,7 +488,9 @@ class FlashcardRepository:
         search: str | None = None,
         origin_language_code: str | None = None,
         target_language_code: str | None = None,
-    ) -> list[Flashcard]:
+        page: int = 1,
+        limit: int = 100,
+    ) -> tuple[list[Flashcard], int]:
         stmt = (
             select(Flashcard)
             .outerjoin(Vocabulary, Flashcard.vocabulary_id == Vocabulary.id)
@@ -449,13 +498,17 @@ class FlashcardRepository:
             .outerjoin(JourneyVocabulary, Flashcard.journey_vocabulary_id == JourneyVocabulary.id)
         )
         if search:
+            safe_search = _escape_like(search)
+            pattern = f"%{safe_search}%"
             stmt = stmt.where(
-                (Vocabulary.word.ilike(f"%{search}%"))
-                | (Vocabulary.translation.ilike(f"%{search}%"))
-                | (Word.lemma.ilike(f"%{search}%"))
-                | (Word.translation.ilike(f"%{search}%"))
-                | (JourneyVocabulary.word.ilike(f"%{search}%"))
-                | (JourneyVocabulary.translation.ilike(f"%{search}%"))
+                (Vocabulary.word.ilike(pattern, escape="\\"))
+                | (Vocabulary.translation.ilike(pattern, escape="\\"))
+                | (Word.lemma.ilike(pattern, escape="\\"))
+                | (Word.translation.ilike(pattern, escape="\\"))
+                | (JourneyVocabulary.word.ilike(pattern, escape="\\"))
+                | (JourneyVocabulary.translation.ilike(pattern, escape="\\"))
+                | (Flashcard.snapshot_word.ilike(pattern, escape="\\"))
+                | (Flashcard.snapshot_translation.ilike(pattern, escape="\\"))
             )
         lang_cond = _flashcard_language_condition(
             origin_language_code=origin_language_code,
@@ -463,6 +516,11 @@ class FlashcardRepository:
         )
         if lang_cond is not None:
             stmt = stmt.where(lang_cond)
+
+        count_stmt = select(func.count()).select_from(stmt.subquery())
+        total = (await session.execute(count_stmt)).scalar() or 0
+
+        offset = (page - 1) * limit
         stmt = (
             stmt.options(
                 joinedload(Flashcard.vocabulary).joinedload(Vocabulary.story),
@@ -470,9 +528,11 @@ class FlashcardRepository:
                 joinedload(Flashcard.journey_vocabulary),
             )
             .order_by(desc(Flashcard.created_at))
+            .offset(offset)
+            .limit(limit)
         )
         res = await session.execute(stmt)
-        return list(res.scalars().all())
+        return list(res.scalars().all()), total
 
     async def get_saved_vocabulary_ids(
         self, session: AsyncSession, vocab_ids: list[int]
@@ -509,71 +569,177 @@ class FlashcardRepository:
     async def save_vocabulary_to_flashcard(
         self, session: AsyncSession, vocabulary_id: int
     ) -> Flashcard:
-        stmt = select(Flashcard).where(Flashcard.vocabulary_id == vocabulary_id)
-        res = await session.execute(stmt)
-        existing = res.scalar_one_or_none()
+        stmt = (
+            select(Flashcard)
+            .where(Flashcard.vocabulary_id == vocabulary_id)
+            .options(
+                joinedload(Flashcard.vocabulary).joinedload(Vocabulary.story),
+                joinedload(Flashcard.word).joinedload(Word.language),
+                joinedload(Flashcard.journey_vocabulary),
+            )
+        )
+        existing = (await session.execute(stmt)).scalar_one_or_none()
         if existing:
             return existing
 
+        vocab = (
+            await session.execute(
+                select(Vocabulary)
+                .where(Vocabulary.id == vocabulary_id)
+                .options(joinedload(Vocabulary.story).joinedload(Story.language_pair))
+            )
+        ).scalar_one_or_none()
+        if not vocab:
+            raise LookupError("Vocabulary item not found")
+
+        pair = vocab.story.language_pair if vocab.story else None
         flashcard = Flashcard(
             vocabulary_id=vocabulary_id,
             word_id=None,
             journey_vocabulary_id=None,
+            snapshot_word=vocab.word,
+            snapshot_translation=vocab.translation,
+            snapshot_meta={
+                "part_of_speech": vocab.part_of_speech,
+                "gender": vocab.gender,
+                "example_sentence": vocab.example_sentence,
+                "example_translation": vocab.example_translation,
+                "pronunciation_url": vocab.pronunciation_url,
+            },
+            origin_language_code=pair.origin_language.code if pair and pair.origin_language else None,
+            target_language_code=pair.target_language.code if pair and pair.target_language else None,
             ease_factor=2.5,
             interval_days=0,
             repetitions=0,
             next_review=datetime.now(UTC),
         )
         session.add(flashcard)
-        await session.commit()
-        await session.refresh(flashcard)
-        return flashcard
+        try:
+            await session.commit()
+        except IntegrityError:
+            await session.rollback()
+            existing_retry = (await session.execute(stmt)).scalar_one_or_none()
+            if existing_retry:
+                return existing_retry
+            raise
+        return await self.get_by_id(session, flashcard.id)  # type: ignore[return-value]
 
     async def save_word_to_flashcard(
         self, session: AsyncSession, word_id: int
     ) -> Flashcard:
-        stmt = select(Flashcard).where(Flashcard.word_id == word_id)
-        res = await session.execute(stmt)
-        existing = res.scalar_one_or_none()
+        stmt = (
+            select(Flashcard)
+            .where(Flashcard.word_id == word_id)
+            .options(
+                joinedload(Flashcard.vocabulary).joinedload(Vocabulary.story),
+                joinedload(Flashcard.word).joinedload(Word.language),
+                joinedload(Flashcard.journey_vocabulary),
+            )
+        )
+        existing = (await session.execute(stmt)).scalar_one_or_none()
         if existing:
             return existing
+
+        word = (
+            await session.execute(
+                select(Word).where(Word.id == word_id).options(joinedload(Word.language))
+            )
+        ).scalar_one_or_none()
+        if not word:
+            raise LookupError("Word not found")
 
         flashcard = Flashcard(
             vocabulary_id=None,
             word_id=word_id,
             journey_vocabulary_id=None,
+            snapshot_word=word.lemma,
+            snapshot_translation=word.translation,
+            snapshot_meta={
+                "part_of_speech": word.part_of_speech,
+                "gender": word.gender,
+                "phonetic": word.phonetic,
+                "example_sentence": word.example_sentence,
+                "example_translation": word.example_translation,
+                "pronunciation_url": word.audio_url,
+            },
+            target_language_code=word.language.code if word.language else None,
             ease_factor=2.5,
             interval_days=0,
             repetitions=0,
             next_review=datetime.now(UTC),
         )
         session.add(flashcard)
-        await session.commit()
-        await session.refresh(flashcard)
-        return flashcard
+        try:
+            await session.commit()
+        except IntegrityError:
+            await session.rollback()
+            existing_retry = (await session.execute(stmt)).scalar_one_or_none()
+            if existing_retry:
+                return existing_retry
+            raise
+        return await self.get_by_id(session, flashcard.id)  # type: ignore[return-value]
 
     async def save_journey_vocabulary_to_flashcard(
         self, session: AsyncSession, journey_vocabulary_id: int
     ) -> tuple[Flashcard, bool]:
-        stmt = select(Flashcard).where(Flashcard.journey_vocabulary_id == journey_vocabulary_id)
-        res = await session.execute(stmt)
-        existing = res.scalar_one_or_none()
+        stmt = (
+            select(Flashcard)
+            .where(Flashcard.journey_vocabulary_id == journey_vocabulary_id)
+            .options(
+                joinedload(Flashcard.vocabulary).joinedload(Vocabulary.story),
+                joinedload(Flashcard.word).joinedload(Word.language),
+                joinedload(Flashcard.journey_vocabulary),
+            )
+        )
+        existing = (await session.execute(stmt)).scalar_one_or_none()
         if existing:
             return existing, False
 
+        jv_row = (
+            await session.execute(
+                select(JourneyVocabulary, LearningJourney)
+                .join(LearningJourney, LearningJourney.id == JourneyVocabulary.journey_id)
+                .where(JourneyVocabulary.id == journey_vocabulary_id)
+                .options(joinedload(LearningJourney.language_pair))
+            )
+        ).first()
+        if not jv_row:
+            raise LookupError("Journey vocabulary item not found")
+
+        jv, journey = jv_row
+        pair = journey.language_pair
         flashcard = Flashcard(
             vocabulary_id=None,
             word_id=None,
             journey_vocabulary_id=journey_vocabulary_id,
+            snapshot_word=jv.word,
+            snapshot_translation=jv.translation,
+            snapshot_meta={
+                "part_of_speech": jv.part_of_speech,
+                "gender": jv.gender,
+                "phonetic": jv.phonetic,
+                "example_sentence": jv.example_sentence,
+                "example_translation": jv.example_translation,
+                "pronunciation_url": jv.pronunciation_url,
+            },
+            origin_language_code=pair.origin_language.code if pair and pair.origin_language else None,
+            target_language_code=pair.target_language.code if pair and pair.target_language else None,
             ease_factor=2.5,
             interval_days=0,
             repetitions=0,
             next_review=datetime.now(UTC),
         )
         session.add(flashcard)
-        await session.commit()
-        await session.refresh(flashcard)
-        return flashcard, True
+        try:
+            await session.commit()
+        except IntegrityError:
+            await session.rollback()
+            existing_retry = (await session.execute(stmt)).scalar_one_or_none()
+            if existing_retry:
+                return existing_retry, False
+            raise
+        loaded = await self.get_by_id(session, flashcard.id)
+        return loaded, True  # type: ignore[return-value]
 
     async def get_by_id(self, session: AsyncSession, flashcard_id: int) -> Flashcard | None:
         stmt = (
@@ -854,12 +1020,25 @@ class ProgressRepository:
             ).where(and_(*story_lang_conds))
         avg_score = (await session.execute(avg_score_stmt)).scalar() or 0.0
 
-        # Streak reflects user activity across completed stories and flashcard reviews
-        story_dates_stmt = select(UserProgress.completed_at).where(
-            UserProgress.completed_at.isnot(None)
+        # Streak reflects user activity across completed stories and flashcard reviews (bounded lookback)
+        lookback_cutoff = now - timedelta(days=400)
+        story_dates_stmt = (
+            select(UserProgress.completed_at)
+            .where(
+                UserProgress.completed_at.isnot(None),
+                UserProgress.completed_at >= lookback_cutoff,
+            )
+            .order_by(desc(UserProgress.completed_at))
+            .limit(400)
         )
-        review_dates_stmt = select(Flashcard.last_reviewed).where(
-            Flashcard.last_reviewed.isnot(None)
+        review_dates_stmt = (
+            select(Flashcard.last_reviewed)
+            .where(
+                Flashcard.last_reviewed.isnot(None),
+                Flashcard.last_reviewed >= lookback_cutoff,
+            )
+            .order_by(desc(Flashcard.last_reviewed))
+            .limit(400)
         )
         story_dates = list((await session.execute(story_dates_stmt)).scalars().all())
         review_dates = list((await session.execute(review_dates_stmt)).scalars().all())

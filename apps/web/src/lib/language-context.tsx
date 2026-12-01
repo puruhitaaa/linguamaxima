@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 
 import type { Language } from "../types/api";
+import { loadLocaleDictionary } from "./i18n/dictionary-loader";
 import { useLanguages } from "./queries";
 
 export interface LanguageContextType {
@@ -99,15 +100,25 @@ export function LanguagePairProvider({
   );
 
   useEffect(() => {
-    const storedOrigin = localStorage.getItem(STORAGE_KEY_ORIGIN);
-    if (storedOrigin) {
-      setOriginLanguage(findLanguage(storedOrigin, FALLBACK_LANGUAGES[1]));
-    }
-    const storedTarget = localStorage.getItem(STORAGE_KEY_TARGET);
-    if (storedTarget) {
-      setTargetLanguage(findLanguage(storedTarget, FALLBACK_LANGUAGES[0]));
+    try {
+      const storedOrigin = localStorage.getItem(STORAGE_KEY_ORIGIN);
+      if (storedOrigin) {
+        const resolved = findLanguage(storedOrigin, FALLBACK_LANGUAGES[1]);
+        setOriginLanguage(resolved);
+        void loadLocaleDictionary(resolved.code);
+      }
+      const storedTarget = localStorage.getItem(STORAGE_KEY_TARGET);
+      if (storedTarget) {
+        setTargetLanguage(findLanguage(storedTarget, FALLBACK_LANGUAGES[0]));
+      }
+    } catch {
+      // Ignore storage restrictions (e.g., private browsing)
     }
   }, [findLanguage]);
+
+  useEffect(() => {
+    void loadLocaleDictionary(originLanguage.code);
+  }, [originLanguage.code]);
 
   const [isSelectorOpen, setIsSelectorOpen] = useState(false);
 
@@ -118,8 +129,13 @@ export function LanguagePairProvider({
           ? findLanguage(lang, FALLBACK_LANGUAGES[1])
           : lang;
       setOriginLanguage(resolved);
+      void loadLocaleDictionary(resolved.code);
       if (typeof window !== "undefined") {
-        localStorage.setItem(STORAGE_KEY_ORIGIN, resolved.code);
+        try {
+          localStorage.setItem(STORAGE_KEY_ORIGIN, resolved.code);
+        } catch {
+          // Ignore storage quota / access errors
+        }
       }
     },
     [findLanguage]
@@ -133,7 +149,11 @@ export function LanguagePairProvider({
           : lang;
       setTargetLanguage(resolved);
       if (typeof window !== "undefined") {
-        localStorage.setItem(STORAGE_KEY_TARGET, resolved.code);
+        try {
+          localStorage.setItem(STORAGE_KEY_TARGET, resolved.code);
+        } catch {
+          // Ignore storage quota / access errors
+        }
       }
     },
     [findLanguage]
@@ -152,9 +172,14 @@ export function LanguagePairProvider({
     const nextTarget = originLanguage;
     setOriginLanguage(nextOrigin);
     setTargetLanguage(nextTarget);
+    void loadLocaleDictionary(nextOrigin.code);
     if (typeof window !== "undefined") {
-      localStorage.setItem(STORAGE_KEY_ORIGIN, nextOrigin.code);
-      localStorage.setItem(STORAGE_KEY_TARGET, nextTarget.code);
+      try {
+        localStorage.setItem(STORAGE_KEY_ORIGIN, nextOrigin.code);
+        localStorage.setItem(STORAGE_KEY_TARGET, nextTarget.code);
+      } catch {
+        // Ignore storage quota / access errors
+      }
     }
   }, [originLanguage, targetLanguage]);
 

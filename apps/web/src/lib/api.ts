@@ -1,3 +1,5 @@
+import { env } from "@linguamaxima/env/web";
+
 import type {
   Category,
   CheckpointAnswerSubmission,
@@ -31,29 +33,55 @@ import type {
   WordListResponse,
 } from "../types/api";
 
-const API_BASE_URL =
-  (typeof process !== "undefined" &&
-    (process.env?.VITE_API_URL || process.env?.API_URL)) ||
-  (import.meta !== undefined && import.meta.env?.VITE_API_URL) ||
-  "http://localhost:8000";
+const API_BASE_URL = (env.VITE_API_URL ?? "http://localhost:8000").replace(
+  /\/+$/u,
+  ""
+);
+
+const DEFAULT_TIMEOUT_MS = 20_000;
+const AI_TIMEOUT_MS = 90_000;
+
+interface FetchApiOptions extends RequestInit {
+  timeoutMs?: number;
+}
+
+function encodePathParam(value: number | string): string {
+  return encodeURIComponent(String(value));
+}
 
 async function fetchApi(
   path: string,
-  options: RequestInit = {}
+  options: FetchApiOptions = {}
 ): Promise<Response> {
+  const {
+    timeoutMs = DEFAULT_TIMEOUT_MS,
+    signal: callerSignal,
+    ...fetchOpts
+  } = options;
   const url = `${API_BASE_URL}${path.startsWith("/") ? path : `/${path}`}`;
-  const headers = new Headers(options.headers || {});
+  const headers = new Headers(fetchOpts.headers || {});
   if (
     !headers.has("Content-Type") &&
-    options.body &&
-    typeof options.body === "string"
+    fetchOpts.body &&
+    typeof fetchOpts.body === "string"
   ) {
     headers.set("Content-Type", "application/json");
   }
 
+  let combinedSignal: AbortSignal | undefined = callerSignal ?? undefined;
+  if (typeof AbortSignal !== "undefined" && "timeout" in AbortSignal) {
+    const timeoutSignal = AbortSignal.timeout(timeoutMs);
+    if (callerSignal && "any" in AbortSignal) {
+      combinedSignal = AbortSignal.any([callerSignal, timeoutSignal]);
+    } else if (!callerSignal) {
+      combinedSignal = timeoutSignal;
+    }
+  }
+
   const response = await fetch(url, {
-    ...options,
+    ...fetchOpts,
     headers,
+    signal: combinedSignal,
   });
 
   if (!response.ok) {
@@ -70,7 +98,10 @@ async function fetchApi(
   return response;
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+async function request<T>(
+  path: string,
+  options: FetchApiOptions = {}
+): Promise<T> {
   const response = await fetchApi(path, options);
   if (response.status === 204) {
     return undefined as T;
@@ -136,24 +167,26 @@ export const api = {
   },
 
   getStory: (id: number | string) =>
-    request<StoryDetail>(`/api/v1/stories/${id}`),
+    request<StoryDetail>(`/api/v1/stories/${encodePathParam(id)}`),
 
   generateStory: (payload: StoryGeneratePayload) =>
     request<StoryDetail>("/api/v1/stories/generate", {
       body: JSON.stringify(payload),
       method: "POST",
+      timeoutMs: AI_TIMEOUT_MS,
     }),
 
   toggleFavorite: (storyId: number) =>
     request<{ is_favorite: boolean; story_id: number }>(
-      `/api/v1/stories/${storyId}/favorite`,
+      `/api/v1/stories/${encodePathParam(storyId)}/favorite`,
       { method: "PATCH" }
     ),
 
   markStoryCompleted: (storyId: number) =>
-    request<StoryCompleteResult>(`/api/v1/stories/${storyId}/complete`, {
-      method: "POST",
-    }),
+    request<StoryCompleteResult>(
+      `/api/v1/stories/${encodePathParam(storyId)}/complete`,
+      { method: "POST" }
+    ),
 
   // Categories
   getCategories: () => request<Category[]>("/api/v1/categories"),
@@ -174,12 +207,15 @@ export const api = {
 
   // Flashcards
   getAllFlashcards: (params?: {
+    limit?: number;
     origin_language_code?: string;
+    page?: number;
     search?: string;
     target_language_code?: string;
   }) => request<Flashcard[]>(`/api/v1/flashcards${buildQueryString(params)}`),
 
   getDueFlashcards: (params?: {
+    limit?: number;
     origin_language_code?: string;
     target_language_code?: string;
   }) =>
@@ -192,13 +228,16 @@ export const api = {
     }),
 
   reviewFlashcard: (flashcardId: number, quality: number) =>
-    request<FlashcardReviewResult>(`/api/v1/flashcards/${flashcardId}/review`, {
-      body: JSON.stringify({ quality }),
-      method: "PATCH",
-    }),
+    request<FlashcardReviewResult>(
+      `/api/v1/flashcards/${encodePathParam(flashcardId)}/review`,
+      {
+        body: JSON.stringify({ quality }),
+        method: "PATCH",
+      }
+    ),
 
   deleteFlashcard: (flashcardId: number) =>
-    request<undefined>(`/api/v1/flashcards/${flashcardId}`, {
+    request<undefined>(`/api/v1/flashcards/${encodePathParam(flashcardId)}`, {
       method: "DELETE",
     }),
 
@@ -210,43 +249,39 @@ export const api = {
     page_size?: number;
     pos?: string;
     search?: string;
-  }) => {
-    const query = new URLSearchParams();
-    if (params) {
-      for (const [key, value] of Object.entries(params)) {
-        if (value !== undefined && value !== "all" && value !== "") {
-          query.set(key, String(value));
-        }
-      }
-    }
-    const qs = query.toString();
-    return request<WordListResponse>(`/api/v1/words${qs ? `?${qs}` : ""}`);
-  },
+  }) => request<WordListResponse>(`/api/v1/words${buildQueryString(params)}`),
 
   getWordFilters: (lang = "de") =>
     request<WordFilterMeta>(
       `/api/v1/words/filters?lang=${encodeURIComponent(lang)}`
     ),
 
-  getWord: (id: number | string) => request<WordItem>(`/api/v1/words/${id}`),
+  getWord: (id: number | string) =>
+    request<WordItem>(`/api/v1/words/${encodePathParam(id)}`),
 
   saveWordFlashcard: (wordId: number) =>
-    request<Flashcard>(`/api/v1/words/${wordId}/flashcard`, {
+    request<Flashcard>(`/api/v1/words/${encodePathParam(wordId)}/flashcard`, {
       method: "POST",
     }),
 
   // Quizzes
   checkQuizAnswer: (storyId: number, submission: QuizAnswerSubmission) =>
-    request<QuestionResult>(`/api/v1/quizzes/${storyId}/check`, {
-      body: JSON.stringify(submission),
-      method: "POST",
-    }),
+    request<QuestionResult>(
+      `/api/v1/quizzes/${encodePathParam(storyId)}/check`,
+      {
+        body: JSON.stringify(submission),
+        method: "POST",
+      }
+    ),
 
   submitQuiz: (storyId: number, answers: QuizAnswerSubmission[]) =>
-    request<QuizSubmissionResult>(`/api/v1/quizzes/${storyId}/submit`, {
-      body: JSON.stringify({ answers }),
-      method: "POST",
-    }),
+    request<QuizSubmissionResult>(
+      `/api/v1/quizzes/${encodePathParam(storyId)}/submit`,
+      {
+        body: JSON.stringify({ answers }),
+        method: "POST",
+      }
+    ),
 
   // Progress
   getProgress: (params?: {
@@ -269,6 +304,7 @@ export const api = {
     request<{ audio_url: string }>("/api/v1/tts/generate", {
       body: JSON.stringify({ language, text, voice }),
       method: "POST",
+      timeoutMs: AI_TIMEOUT_MS,
     }),
 
   // Learning Journeys
@@ -276,67 +312,64 @@ export const api = {
     request<JourneyClarifyResult>("/api/v1/journeys/clarify", {
       body: JSON.stringify(payload),
       method: "POST",
+      timeoutMs: AI_TIMEOUT_MS,
     }),
 
   previewJourneyPrompt: (payload: JourneyPromptPreviewPayload) =>
     request<JourneyPromptPreviewResult>("/api/v1/journeys/preview-prompt", {
       body: JSON.stringify(payload),
       method: "POST",
+      timeoutMs: AI_TIMEOUT_MS,
     }),
 
   generateJourney: (payload: JourneyGeneratePayload) =>
     request<JourneyDetail>("/api/v1/journeys/generate", {
       body: JSON.stringify(payload),
       method: "POST",
+      timeoutMs: AI_TIMEOUT_MS,
     }),
 
   getJourneys: (params?: {
     cefr_level?: string;
     is_pinned?: boolean;
+    limit?: number;
     origin_language_code?: string;
+    page?: number;
     search?: string;
     sort_by?: JourneySortBy;
     status?: JourneyStatus | "all";
     target_language_code?: string;
-  }) => {
-    const query = new URLSearchParams();
-    if (params) {
-      for (const [key, value] of Object.entries(params)) {
-        if (value !== undefined && value !== "all" && value !== "") {
-          query.set(key, String(value));
-        }
-      }
-    }
-    const qs = query.toString();
-    return request<JourneyListItem[]>(`/api/v1/journeys${qs ? `?${qs}` : ""}`);
-  },
+  }) =>
+    request<JourneyListItem[]>(`/api/v1/journeys${buildQueryString(params)}`),
 
   getJourney: (journeyId: number | string) =>
-    request<JourneyDetail>(`/api/v1/journeys/${journeyId}`),
+    request<JourneyDetail>(`/api/v1/journeys/${encodePathParam(journeyId)}`),
 
   activateJourney: (journeyId: number | string) =>
-    request<JourneyListItem>(`/api/v1/journeys/${journeyId}/activate`, {
-      method: "PATCH",
-    }),
+    request<JourneyListItem>(
+      `/api/v1/journeys/${encodePathParam(journeyId)}/activate`,
+      { method: "PATCH" }
+    ),
 
   toggleJourneyPin: (journeyId: number | string) =>
     request<{ is_pinned: boolean; journey_id: number }>(
-      `/api/v1/journeys/${journeyId}/pin`,
+      `/api/v1/journeys/${encodePathParam(journeyId)}/pin`,
       { method: "PATCH" }
     ),
 
   deleteJourney: async (journeyId: number | string) => {
-    const url = `${API_BASE_URL}/api/v1/journeys/${journeyId}`;
-    const response = await fetch(url, { method: "DELETE" });
-    if (!response.ok) {
-      throw new Error(`${response.status} ${response.statusText}`);
-    }
+    await fetchApi(`/api/v1/journeys/${encodePathParam(journeyId)}`, {
+      method: "DELETE",
+    });
   },
 
   prepareJourneyStep: (journeyId: number | string, stepId: number | string) =>
     request<JourneyStepPrepareResult>(
-      `/api/v1/journeys/${journeyId}/steps/${stepId}/prepare`,
-      { method: "POST" }
+      `/api/v1/journeys/${encodePathParam(journeyId)}/steps/${encodePathParam(stepId)}/prepare`,
+      {
+        method: "POST",
+        timeoutMs: AI_TIMEOUT_MS,
+      }
     ),
 
   completeJourneyStep: (
@@ -345,7 +378,7 @@ export const api = {
     quizAnswers: CheckpointAnswerSubmission[] = []
   ) =>
     request<JourneyStepCompleteResult>(
-      `/api/v1/journeys/${journeyId}/steps/${stepId}/complete`,
+      `/api/v1/journeys/${encodePathParam(journeyId)}/steps/${encodePathParam(stepId)}/complete`,
       {
         body: JSON.stringify({ quiz_answers: quizAnswers }),
         method: "POST",
@@ -353,13 +386,14 @@ export const api = {
     ),
 
   saveJourneyVocabFlashcard: (vocabId: number) =>
-    request<Flashcard>(`/api/v1/journeys/vocab/${vocabId}/flashcard`, {
-      method: "POST",
-    }),
+    request<Flashcard>(
+      `/api/v1/journeys/vocab/${encodePathParam(vocabId)}/flashcard`,
+      { method: "POST" }
+    ),
 
   saveStepVocabsBulk: (journeyId: number | string, stepId: number | string) =>
     request<JourneyBulkFlashcardResult>(
-      `/api/v1/journeys/${journeyId}/steps/${stepId}/flashcards/bulk`,
+      `/api/v1/journeys/${encodePathParam(journeyId)}/steps/${encodePathParam(stepId)}/flashcards/bulk`,
       { method: "POST" }
     ),
 

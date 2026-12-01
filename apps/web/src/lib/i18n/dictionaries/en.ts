@@ -202,6 +202,9 @@ export const en: TranslationDictionary = {
       "You have reviewed all due flashcards for today. Great job!",
     caughtUpTitle: "All Caught Up!",
     clickToFlip: "Click or press Space to flip",
+    confirmDeleteDescription:
+      "Are you sure you want to remove this flashcard from your deck? This action cannot be undone.",
+    confirmDeleteTitle: "Remove Flashcard?",
     dailyReview: "Daily Review",
     dueReviewTab: "Due Review ({count})",
     easy: "Easy",
@@ -493,6 +496,7 @@ export const en: TranslationDictionary = {
     purposeLabel: "What is your language learning purpose?",
     purposePlaceholder:
       "e.g. Ausbildung, FSJ, University study, Tech job interview...",
+    retryCheckpoint: "Retry Checkpoint",
     saveAllFlashcards: "Save All to Flashcards",
     searchPlaceholder: "Search goals, sectors, or target words...",
     skipAndContinue: "Skip & Choose CEFR",

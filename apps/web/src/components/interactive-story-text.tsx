@@ -4,6 +4,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@linguamaxima/ui/components/popover";
+import { useQuery } from "@tanstack/react-query";
 import {
   Bookmark,
   Check,
@@ -12,7 +13,7 @@ import {
   Play,
   Volume2,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { api } from "../lib/api";
 import { playPronunciationAudio } from "../lib/audio";
@@ -40,46 +41,49 @@ interface InteractiveStoryTextProps {
 }
 
 export const GENDER_BADGE_STYLE: Record<string, string> = {
-  das: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
-  der: "bg-sky-500/15 text-sky-300 border-sky-500/30",
-  die: "bg-rose-500/15 text-rose-300 border-rose-500/30",
-  el: "bg-sky-500/15 text-sky-300 border-sky-500/30",
-  la: "bg-rose-500/15 text-rose-300 border-rose-500/30",
-  le: "bg-sky-500/15 text-sky-300 border-sky-500/30",
-  un: "bg-sky-500/15 text-sky-300 border-sky-500/30",
-  une: "bg-rose-500/15 text-rose-300 border-rose-500/30",
-  m: "bg-sky-500/15 text-sky-300 border-sky-500/30",
-  f: "bg-rose-500/15 text-rose-300 border-rose-500/30",
-  n: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+  das: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/30",
+  der: "bg-sky-500/15 text-sky-600 dark:text-sky-300 border-sky-500/30",
+  die: "bg-rose-500/15 text-rose-600 dark:text-rose-300 border-rose-500/30",
+  el: "bg-sky-500/15 text-sky-600 dark:text-sky-300 border-sky-500/30",
+  la: "bg-rose-500/15 text-rose-600 dark:text-rose-300 border-rose-500/30",
+  le: "bg-sky-500/15 text-sky-600 dark:text-sky-300 border-sky-500/30",
+  un: "bg-sky-500/15 text-sky-600 dark:text-sky-300 border-sky-500/30",
+  une: "bg-rose-500/15 text-rose-600 dark:text-rose-300 border-rose-500/30",
+  m: "bg-sky-500/15 text-sky-600 dark:text-sky-300 border-sky-500/30",
+  f: "bg-rose-500/15 text-rose-600 dark:text-rose-300 border-rose-500/30",
+  n: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/30",
 };
 
 const SPEAKER_PALETTES = [
   {
-    badge: "bg-sky-500/15 text-sky-300 border-sky-500/30",
+    badge: "bg-sky-500/15 text-sky-600 dark:text-sky-300 border-sky-500/30",
     border: "border-sky-500/20 hover:border-sky-500/40",
     activeBorder:
-      "border-sky-400 ring-2 ring-sky-500/40 shadow-[0_0_24px_rgba(56,189,248,0.22)] bg-neutral-900/80",
-    avatarBg: "bg-sky-500/20 text-sky-300",
+      "border-sky-400 ring-2 ring-sky-500/40 shadow-[0_0_24px_rgba(56,189,248,0.22)] bg-card",
+    avatarBg: "bg-sky-500/20 text-sky-600 dark:text-sky-300",
     indicator: "bg-sky-400",
   },
   {
-    badge: "bg-purple-500/15 text-purple-300 border-purple-500/30",
+    badge:
+      "bg-purple-500/15 text-purple-600 dark:text-purple-300 border-purple-500/30",
     border: "border-purple-500/20 hover:border-purple-500/40",
     activeBorder:
-      "border-purple-400 ring-2 ring-purple-500/40 shadow-[0_0_24px_rgba(192,132,252,0.22)] bg-neutral-900/80",
-    avatarBg: "bg-purple-500/20 text-purple-300",
+      "border-purple-400 ring-2 ring-purple-500/40 shadow-[0_0_24px_rgba(192,132,252,0.22)] bg-card",
+    avatarBg: "bg-purple-500/20 text-purple-600 dark:text-purple-300",
     indicator: "bg-purple-400",
   },
   {
-    badge: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+    badge:
+      "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/30",
     border: "border-emerald-500/20 hover:border-emerald-500/40",
     activeBorder:
-      "border-emerald-400 ring-2 ring-emerald-500/40 shadow-[0_0_24px_rgba(52,211,153,0.22)] bg-neutral-900/80",
-    avatarBg: "bg-emerald-500/20 text-emerald-300",
+      "border-emerald-400 ring-2 ring-emerald-500/40 shadow-[0_0_24px_rgba(52,211,153,0.22)] bg-card",
+    avatarBg: "bg-emerald-500/20 text-emerald-600 dark:text-emerald-300",
     indicator: "bg-emerald-400",
   },
   {
-    badge: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+    badge:
+      "bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/30",
     border: "border-amber-500/20 hover:border-amber-500/40",
     activeBorder:
       "border-amber-400 ring-2 ring-amber-500/40 shadow-[0_0_24px_rgba(251,191,36,0.22)] bg-neutral-900/80",
@@ -136,21 +140,6 @@ function resolveVocabItem(
   return bestMatch;
 }
 
-interface StoryWordProps {
-  rawWord: string;
-  wordIndex: number;
-  paragraphIndex: number;
-  vocabItem?: VocabularyItem;
-  isActive: boolean;
-  originLanguageName?: string;
-  targetLanguageCode?: string;
-  playingWord: string | null;
-  onPlayWord: (url?: string | null, word?: string) => void;
-  onSaveToDeck: (vocabId: number) => void;
-  isSavingFlashcard: boolean;
-  onWordClick?: (paragraphIndex: number, wordIndex: number) => void;
-}
-
 function PlainWordLookupDetails({
   hasFetchedLookup,
   isLookingUp,
@@ -166,8 +155,8 @@ function PlainWordLookupDetails({
 
   if (isLookingUp) {
     return (
-      <div className="flex items-center gap-2 text-xs text-neutral-400 py-1">
-        <Loader2 className="size-3.5 animate-spin text-sky-400" />
+      <div className="flex items-center gap-2 text-xs text-muted-foreground py-1">
+        <Loader2 className="size-3.5 animate-spin text-primary" />
         <span>{t("story.lookupLoading")}</span>
       </div>
     );
@@ -177,17 +166,17 @@ function PlainWordLookupDetails({
     return (
       <div className="space-y-2">
         <div className="space-y-0.5">
-          <span className="text-xs text-neutral-400 font-medium block">
+          <span className="text-xs text-muted-foreground font-medium block">
             {t("story.translationLabel", {
               origin: originLanguageName || "",
             })}
           </span>
-          <p className="text-sm font-bold text-sky-400">
+          <p className="text-sm font-bold text-primary">
             {lookupWord.translation}
           </p>
         </div>
         {lookupWord.example_sentence && (
-          <p className="text-xs text-neutral-300 italic bg-neutral-950/70 p-2.5 rounded-xl border border-neutral-800/80">
+          <p className="text-xs text-foreground italic bg-muted/60 p-2.5 rounded-xl border border-border">
             &ldquo;{lookupWord.example_sentence}&rdquo;
           </p>
         )}
@@ -196,7 +185,9 @@ function PlainWordLookupDetails({
   }
 
   if (hasFetchedLookup) {
-    return <p className="text-xs text-neutral-400">{t("story.lookupEmpty")}</p>;
+    return (
+      <p className="text-xs text-muted-foreground">{t("story.lookupEmpty")}</p>
+    );
   }
 
   return null;
@@ -204,47 +195,71 @@ function PlainWordLookupDetails({
 
 function PlainWordLookupPopover({
   cleanedWord,
-  hasFetchedLookup,
   isActive,
-  isLookingUp,
-  lookupOpen,
-  lookupWord,
-  onOpenChange,
+  onClosePopover,
   onPlayFromHere,
   onPlayWord,
   originLanguageName,
   playingWord,
   rawWord,
+  targetLanguageCode,
 }: {
   cleanedWord: string;
-  hasFetchedLookup: boolean;
   isActive: boolean;
-  isLookingUp: boolean;
-  lookupOpen: boolean;
-  lookupWord: WordItem | null;
-  onOpenChange: (open: boolean) => void;
+  onClosePopover: () => void;
   onPlayFromHere?: () => void;
   onPlayWord: (url?: string | null, word?: string) => void;
   originLanguageName?: string;
   playingWord: string | null;
   rawWord: string;
+  targetLanguageCode: string;
 }) {
   const { t } = useTranslation();
+
+  const { data: lookupWord = null, isLoading: isLookingUp } =
+    useQuery<WordItem | null>({
+      queryFn: async () => {
+        const res = await api.getWords({
+          lang: targetLanguageCode,
+          page_size: 5,
+          search: cleanedWord,
+        });
+        const lower = cleanedWord.toLowerCase();
+        const exact = res.items.find(
+          (item) => cleanWord(item.lemma).toLowerCase() === lower
+        );
+        const prefix = res.items.find((item) =>
+          cleanWord(item.lemma).toLowerCase().startsWith(lower)
+        );
+        return exact ?? prefix ?? null;
+      },
+      queryKey: ["wordLookup", targetLanguageCode, cleanedWord.toLowerCase()],
+      retry: false,
+      staleTime: 5 * 60 * 1000,
+    });
+
   const displayWord = lookupWord?.lemma || cleanedWord;
   const lookupGenderStyle = lookupWord?.gender
     ? GENDER_BADGE_STYLE[lookupWord.gender.toLowerCase()] ||
-      "bg-neutral-800 text-neutral-300 border-neutral-700"
+      "bg-muted text-muted-foreground border-border"
     : null;
 
   return (
     <span className="inline-block mr-1.5">
-      <Popover open={lookupOpen} onOpenChange={onOpenChange}>
+      <Popover
+        open
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) {
+            onClosePopover();
+          }
+        }}
+      >
         <PopoverTrigger
           type="button"
-          className={`inline-block rounded transition-all duration-150 text-left cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+          className={`inline-block rounded transition-all duration-150 text-left cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primary ${
             isActive
               ? "bg-sky-400 text-neutral-950 font-bold px-1.5 py-0.5 shadow-md ring-2 ring-sky-300/90 scale-105"
-              : "hover:text-sky-200 hover:underline hover:decoration-neutral-600 underline-offset-4"
+              : "text-primary underline decoration-primary/40 underline-offset-4"
           }`}
         >
           {rawWord}
@@ -253,12 +268,12 @@ function PlainWordLookupPopover({
           side="top"
           align="center"
           sideOffset={6}
-          className="w-72 p-4 bg-neutral-900/95 backdrop-blur-md border border-neutral-700 text-neutral-100 shadow-2xl rounded-2xl space-y-3"
+          className="w-72 p-4 bg-popover/95 backdrop-blur-md border border-border text-popover-foreground shadow-2xl rounded-2xl space-y-3"
         >
-          <div className="flex items-start justify-between gap-2 border-b border-neutral-800 pb-2.5">
+          <div className="flex items-start justify-between gap-2 border-b border-border pb-2.5">
             <div className="space-y-0.5">
               <div className="flex items-center gap-2">
-                <h4 className="text-base font-bold text-white">
+                <h4 className="text-base font-bold text-foreground">
                   {displayWord}
                 </h4>
                 {lookupWord?.gender && lookupGenderStyle && (
@@ -275,9 +290,9 @@ function PlainWordLookupPopover({
                   aria-label={t("flashcards.playPronunciation")}
                   title={t("flashcards.playPronunciation")}
                   onClick={() => onPlayWord(lookupWord?.audio_url, displayWord)}
-                  className={`size-6 p-0 rounded-full text-neutral-400 hover:text-sky-400 hover:bg-neutral-800 cursor-pointer ${
+                  className={`size-6 p-0 rounded-full text-muted-foreground hover:text-primary hover:bg-accent cursor-pointer ${
                     playingWord === displayWord
-                      ? "text-sky-400 bg-sky-500/10 animate-pulse"
+                      ? "text-primary bg-primary/10"
                       : ""
                   }`}
                 >
@@ -285,7 +300,7 @@ function PlainWordLookupPopover({
                 </Button>
               </div>
               {lookupWord?.part_of_speech && (
-                <span className="text-xs uppercase tracking-wider text-neutral-400 font-semibold block">
+                <span className="text-xs uppercase tracking-wider text-muted-foreground font-semibold block">
                   {lookupWord.part_of_speech}
                 </span>
               )}
@@ -293,7 +308,7 @@ function PlainWordLookupPopover({
           </div>
 
           <PlainWordLookupDetails
-            hasFetchedLookup={hasFetchedLookup}
+            hasFetchedLookup={!isLookingUp}
             isLookingUp={isLookingUp}
             lookupWord={lookupWord}
             originLanguageName={originLanguageName}
@@ -305,7 +320,7 @@ function PlainWordLookupPopover({
               variant="outline"
               size="sm"
               onClick={onPlayFromHere}
-              className="w-full text-xs font-semibold gap-1.5 h-8 rounded-xl border-neutral-700 bg-neutral-800/80 text-neutral-200 hover:bg-neutral-800 hover:text-white cursor-pointer"
+              className="w-full text-xs font-semibold gap-1.5 h-8 rounded-xl border-border bg-muted/60 text-foreground hover:bg-accent cursor-pointer"
             >
               <Play className="size-3.5" />
               <span>{t("story.playFromHere")}</span>
@@ -317,270 +332,447 @@ function PlainWordLookupPopover({
   );
 }
 
-function StoryWordItem({
-  rawWord,
-  wordIndex,
-  paragraphIndex,
-  vocabItem,
-  isActive,
-  originLanguageName,
-  targetLanguageCode = "de",
-  playingWord,
-  onPlayWord,
-  onSaveToDeck,
-  isSavingFlashcard,
-  onWordClick,
-}: StoryWordProps) {
-  const { t } = useTranslation();
-  const [lookupOpen, setLookupOpen] = useState(false);
-  const [hasFetchedLookup, setHasFetchedLookup] = useState(false);
-  const [isLookingUp, setIsLookingUp] = useState(false);
-  const [lookupWord, setLookupWord] = useState<WordItem | null>(null);
+const StoryWordItem = memo(
+  ({
+    rawWord,
+    cleanedWord,
+    wordIndex,
+    paragraphIndex,
+    vocabItem,
+    isActive,
+    isPopoverOpen,
+    originLanguageName,
+    targetLanguageCode = "de",
+    playingWord,
+    onPlayWord,
+    onSaveToDeck,
+    isSavingFlashcard,
+    onWordClick,
+    onOpenPopover,
+    onClosePopover,
+  }: {
+    cleanedWord: string;
+    isActive: boolean;
+    isPopoverOpen: boolean;
+    isSavingFlashcard: boolean;
+    onClosePopover: () => void;
+    onOpenPopover: (wordKey: string) => void;
+    onPlayWord: (url?: string | null, word?: string) => void;
+    onSaveToDeck: (vocabId: number) => void;
+    onWordClick?: (paragraphIndex: number, wordIndex: number) => void;
+    originLanguageName?: string;
+    paragraphIndex: number;
+    playingWord: string | null;
+    rawWord: string;
+    targetLanguageCode?: string;
+    vocabItem?: VocabularyItem;
+    wordIndex: number;
+  }) => {
+    const { t } = useTranslation();
+    const wordKey = `${paragraphIndex}-${wordIndex}`;
 
-  const cleanedWord = cleanWord(rawWord);
+    if (!vocabItem) {
+      if (!cleanedWord) {
+        return <span className="inline-block mr-1.5">{rawWord}</span>;
+      }
 
-  const handleLookupOpenChange = async (open: boolean) => {
-    setLookupOpen(open);
-    if (!open || vocabItem || hasFetchedLookup || !cleanedWord) {
-      return;
-    }
-    setIsLookingUp(true);
-    try {
-      const res = await api.getWords({
-        lang: targetLanguageCode,
-        page_size: 5,
-        search: cleanedWord,
-      });
-      const lower = cleanedWord.toLowerCase();
-      const exact = res.items.find(
-        (item) => cleanWord(item.lemma).toLowerCase() === lower
+      if (!isPopoverOpen) {
+        return (
+          <span className="inline-block mr-1.5">
+            <button
+              type="button"
+              onClick={() => onOpenPopover(wordKey)}
+              className={`inline-block rounded transition-all duration-150 text-left cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                isActive
+                  ? "bg-sky-400 text-neutral-950 font-bold px-1.5 py-0.5 shadow-md ring-2 ring-sky-300/90 scale-105"
+                  : "hover:text-primary hover:underline hover:decoration-border underline-offset-4"
+              }`}
+            >
+              {rawWord}
+            </button>
+          </span>
+        );
+      }
+
+      return (
+        <PlainWordLookupPopover
+          cleanedWord={cleanedWord}
+          isActive={isActive}
+          onClosePopover={onClosePopover}
+          onPlayFromHere={
+            onWordClick
+              ? () => {
+                  onClosePopover();
+                  onWordClick(paragraphIndex, wordIndex);
+                }
+              : undefined
+          }
+          onPlayWord={onPlayWord}
+          originLanguageName={originLanguageName}
+          playingWord={playingWord}
+          rawWord={rawWord}
+          targetLanguageCode={targetLanguageCode}
+        />
       );
-      const prefix = res.items.find((item) =>
-        cleanWord(item.lemma).toLowerCase().startsWith(lower)
-      );
-      setLookupWord(exact ?? prefix ?? null);
-    } catch {
-      setLookupWord(null);
-    } finally {
-      setHasFetchedLookup(true);
-      setIsLookingUp(false);
     }
-  };
 
-  if (!vocabItem) {
-    if (!cleanedWord) {
-      return <span className="inline-block mr-1.5">{rawWord}</span>;
+    const vocabButtonClass = `inline rounded cursor-pointer transition-all outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-background ${
+      isActive
+        ? "bg-sky-400 text-neutral-950 font-bold px-1.5 py-0.5 shadow-md ring-2 ring-sky-300/90 scale-105 underline decoration-neutral-950/70 decoration-2 underline-offset-4"
+        : "px-1 py-0.5 font-semibold text-sky-600 dark:text-sky-300 underline decoration-sky-500/60 decoration-2 underline-offset-4 hover:text-sky-700 dark:hover:text-sky-200 hover:decoration-sky-400 hover:bg-sky-500/15"
+    }`;
+
+    if (!isPopoverOpen) {
+      return (
+        <span className="inline-block mr-1.5">
+          <button
+            type="button"
+            onClick={() => onOpenPopover(wordKey)}
+            className={vocabButtonClass}
+          >
+            {rawWord}
+          </button>
+        </span>
+      );
     }
 
     return (
-      <PlainWordLookupPopover
-        cleanedWord={cleanedWord}
-        hasFetchedLookup={hasFetchedLookup}
-        isActive={isActive}
-        isLookingUp={isLookingUp}
-        lookupOpen={lookupOpen}
-        lookupWord={lookupWord}
-        onOpenChange={handleLookupOpenChange}
-        onPlayFromHere={
-          onWordClick
-            ? () => {
-                setLookupOpen(false);
-                onWordClick(paragraphIndex, wordIndex);
-              }
-            : undefined
-        }
-        onPlayWord={onPlayWord}
-        originLanguageName={originLanguageName}
-        playingWord={playingWord}
-        rawWord={rawWord}
-      />
-    );
-  }
-
-  return (
-    <span className="inline-block mr-1.5">
-      <Popover>
-        <PopoverTrigger
-          type="button"
-          className={`inline rounded cursor-pointer transition-all outline-none focus-visible:ring-2 focus-visible:ring-sky-400 focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-950 ${
-            isActive
-              ? "bg-sky-400 text-neutral-950 font-bold px-1.5 py-0.5 shadow-md ring-2 ring-sky-300/90 scale-105 underline decoration-neutral-950/70 decoration-2 underline-offset-4"
-              : "px-1 py-0.5 font-semibold text-sky-300 underline decoration-sky-500/60 decoration-2 underline-offset-4 hover:text-sky-200 hover:decoration-sky-400 hover:bg-sky-500/15"
-          }`}
+      <span className="inline-block mr-1.5">
+        <Popover
+          open
+          onOpenChange={(nextOpen) => {
+            if (!nextOpen) {
+              onClosePopover();
+            }
+          }}
         >
-          {rawWord}
-        </PopoverTrigger>
-        <PopoverContent
-          side="top"
-          align="center"
-          sideOffset={6}
-          className="w-80 p-4 bg-neutral-900/95 backdrop-blur-md border border-neutral-700 text-neutral-100 shadow-2xl rounded-2xl space-y-3"
-        >
-          <div className="flex items-start justify-between gap-2 border-b border-neutral-800 pb-2.5">
-            <div className="space-y-0.5">
-              <div className="flex items-center gap-2">
-                <h4 className="text-base font-bold text-white">
-                  {vocabItem.word}
-                </h4>
-                {vocabItem.gender && (
-                  <span
-                    className={`px-1.5 py-0.5 text-xs font-bold rounded-md border ${
-                      GENDER_BADGE_STYLE[vocabItem.gender.toLowerCase()] ||
-                      "bg-neutral-800 text-neutral-300 border-neutral-700"
+          <PopoverTrigger type="button" className={vocabButtonClass}>
+            {rawWord}
+          </PopoverTrigger>
+          <PopoverContent
+            side="top"
+            align="center"
+            sideOffset={6}
+            className="w-80 p-4 bg-popover/95 backdrop-blur-md border border-border text-popover-foreground shadow-2xl rounded-2xl space-y-3"
+          >
+            <div className="flex items-start justify-between gap-2 border-b border-border pb-2.5">
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-2">
+                  <h4 className="text-base font-bold text-foreground">
+                    {vocabItem.word}
+                  </h4>
+                  {vocabItem.gender && (
+                    <span
+                      className={`px-1.5 py-0.5 text-xs font-bold rounded-md border ${
+                        GENDER_BADGE_STYLE[vocabItem.gender.toLowerCase()] ||
+                        "bg-muted text-muted-foreground border-border"
+                      }`}
+                    >
+                      {vocabItem.gender}
+                    </span>
+                  )}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label={t("flashcards.playPronunciation")}
+                    title={t("flashcards.playPronunciation")}
+                    onClick={() =>
+                      onPlayWord(vocabItem.pronunciation_url, vocabItem.word)
+                    }
+                    className={`size-6 p-0 rounded-full text-muted-foreground hover:text-primary hover:bg-accent cursor-pointer ${
+                      playingWord === vocabItem.word
+                        ? "text-primary bg-primary/10"
+                        : ""
                     }`}
                   >
-                    {vocabItem.gender}
+                    <Volume2 className="size-3.5" />
+                  </Button>
+                </div>
+                {vocabItem.part_of_speech && (
+                  <span className="text-xs uppercase tracking-wider text-muted-foreground font-semibold block">
+                    {vocabItem.part_of_speech}
                   </span>
                 )}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  aria-label={t("flashcards.playPronunciation")}
-                  title={t("flashcards.playPronunciation")}
-                  onClick={() =>
-                    onPlayWord(vocabItem.pronunciation_url, vocabItem.word)
-                  }
-                  className={`size-6 p-0 rounded-full text-neutral-400 hover:text-sky-400 hover:bg-neutral-800 cursor-pointer ${
-                    playingWord === vocabItem.word
-                      ? "text-sky-400 bg-sky-500/10 animate-pulse"
-                      : ""
-                  }`}
-                >
-                  <Volume2 className="size-3.5" />
-                </Button>
               </div>
-              {vocabItem.part_of_speech && (
-                <span className="text-xs uppercase tracking-wider text-neutral-400 font-semibold block">
-                  {vocabItem.part_of_speech}
-                </span>
-              )}
             </div>
-          </div>
 
-          <div className="space-y-1">
-            <span className="text-xs text-neutral-400 font-medium block">
-              {t("story.translationLabel", {
-                origin: originLanguageName || "",
-              })}
-            </span>
-            <p className="text-sm font-bold text-sky-400">
-              {vocabItem.translation}
-            </p>
-          </div>
-
-          {vocabItem.example_sentence && (
-            <div className="text-xs bg-neutral-950/70 p-3 rounded-xl border border-neutral-800/80 space-y-1">
-              <p className="text-neutral-200 font-medium italic">
-                &ldquo;{vocabItem.example_sentence}&rdquo;
+            <div className="space-y-1">
+              <span className="text-xs text-muted-foreground font-medium block">
+                {t("story.translationLabel", {
+                  origin: originLanguageName || "",
+                })}
+              </span>
+              <p className="text-sm font-bold text-primary">
+                {vocabItem.translation}
               </p>
-              {vocabItem.example_translation && (
-                <p className="text-neutral-400">
-                  {vocabItem.example_translation}
-                </p>
-              )}
             </div>
-          )}
 
-          <Button
-            size="sm"
-            onClick={() => onSaveToDeck(vocabItem.id)}
-            disabled={vocabItem.is_saved_as_flashcard || isSavingFlashcard}
-            className={`w-full text-xs font-semibold gap-1.5 h-9 rounded-xl ${
-              vocabItem.is_saved_as_flashcard
-                ? "bg-emerald-950/60 text-emerald-400 border border-emerald-500/30"
-                : "bg-sky-500 hover:bg-sky-600 text-white shadow-sm"
-            }`}
-          >
-            {vocabItem.is_saved_as_flashcard ? (
-              <>
-                <Check className="size-4" />
-                <span>{t("story.savedInDeck")}</span>
-              </>
-            ) : (
-              <>
-                <Bookmark className="size-4" />
-                <span>{t("story.saveToFlashcards")}</span>
-              </>
+            {vocabItem.example_sentence && (
+              <div className="text-xs bg-muted/60 p-3 rounded-xl border border-border space-y-1">
+                <p className="text-foreground font-medium italic">
+                  &ldquo;{vocabItem.example_sentence}&rdquo;
+                </p>
+                {vocabItem.example_translation && (
+                  <p className="text-muted-foreground">
+                    {vocabItem.example_translation}
+                  </p>
+                )}
+              </div>
             )}
-          </Button>
-        </PopoverContent>
-      </Popover>
-    </span>
-  );
+
+            <Button
+              size="sm"
+              onClick={() => onSaveToDeck(vocabItem.id)}
+              disabled={vocabItem.is_saved_as_flashcard || isSavingFlashcard}
+              className={`w-full text-xs font-semibold gap-1.5 h-9 rounded-xl ${
+                vocabItem.is_saved_as_flashcard
+                  ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30"
+                  : "bg-sky-600 hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-600 text-white shadow-sm"
+              }`}
+            >
+              {vocabItem.is_saved_as_flashcard ? (
+                <>
+                  <Check className="size-4" />
+                  <span>{t("story.savedInDeck")}</span>
+                </>
+              ) : (
+                <>
+                  <Bookmark className="size-4" />
+                  <span>{t("story.saveToFlashcards")}</span>
+                </>
+              )}
+            </Button>
+          </PopoverContent>
+        </Popover>
+      </span>
+    );
+  }
+);
+StoryWordItem.displayName = "StoryWordItem";
+
+interface StoryToken {
+  cleaned: string;
+  rawWord: string;
+  vocabItem?: VocabularyItem;
 }
 
 interface DialogueCardProps {
+  activeWordIndex: number | null;
+  activeWordKeyForPara: string | null;
+  highlightWords: boolean;
+  onClosePopover: () => void;
+  onOpenPopover: (wordKey: string) => void;
+  onPlayWord: (url?: string | null, word?: string) => void;
+  onSaveToDeck: (vocabId: number) => void;
+  onStoryItemClick?: (pIdx: number) => void;
+  onWordClick?: (paragraphIndex: number, wordIndex: number) => void;
+  originLanguageName?: string;
   paragraphIndex: number;
-  speakerName: string;
-  spokenText: string;
-  transText?: string;
-  speakerIdx: number;
+  playingWord: string | null;
+  savingVocabId: number | null;
   shouldHighlightOutline: boolean;
   showTranslation: boolean;
-  originLanguageName?: string;
+  speakerIdx: number;
+  speakerName: string;
+  targetLanguageCode: string;
   textSizeClass: string;
-  renderWords: (text: string, pIdx: number) => React.ReactNode;
-  onStoryItemClick?: (pIdx: number) => void;
+  tokens: StoryToken[];
+  transText?: string;
 }
 
-function DialogueStoryCard({
-  paragraphIndex,
-  speakerName,
-  spokenText,
-  transText,
-  speakerIdx,
-  shouldHighlightOutline,
-  showTranslation,
-  originLanguageName,
-  textSizeClass,
-  renderWords,
-  onStoryItemClick,
-}: DialogueCardProps) {
-  const { t } = useTranslation();
-  const palette = SPEAKER_PALETTES[speakerIdx % SPEAKER_PALETTES.length] ??
-    SPEAKER_PALETTES[0] ?? {
-      badge: "bg-sky-500/15 text-sky-300 border-sky-500/30",
-      border: "border-sky-500/20 hover:border-sky-500/40",
-      activeBorder: "border-sky-400 ring-2 ring-sky-500/40 bg-neutral-900/80",
-      avatarBg: "bg-sky-500/20 text-sky-300",
-      indicator: "bg-sky-400",
-    };
+const DialogueStoryCard = memo(
+  ({
+    activeWordIndex,
+    activeWordKeyForPara,
+    highlightWords,
+    onClosePopover,
+    onOpenPopover,
+    onPlayWord,
+    onSaveToDeck,
+    onStoryItemClick,
+    onWordClick,
+    originLanguageName,
+    paragraphIndex,
+    playingWord,
+    savingVocabId,
+    shouldHighlightOutline,
+    showTranslation,
+    speakerIdx,
+    speakerName,
+    targetLanguageCode,
+    textSizeClass,
+    tokens,
+    transText,
+  }: DialogueCardProps) => {
+    const { t } = useTranslation();
+    const palette = SPEAKER_PALETTES[speakerIdx % SPEAKER_PALETTES.length] ??
+      SPEAKER_PALETTES[0] ?? {
+        badge: "bg-sky-500/15 text-sky-600 dark:text-sky-300 border-sky-500/30",
+        border: "border-sky-500/20 hover:border-sky-500/40",
+        activeBorder: "border-sky-400 ring-2 ring-sky-500/40 bg-card",
+        avatarBg: "bg-sky-500/20 text-sky-600 dark:text-sky-300",
+        indicator: "bg-sky-400",
+      };
 
-  const cardBorderClass = shouldHighlightOutline
-    ? palette.activeBorder
-    : `${palette.border} bg-neutral-900/40`;
+    const cardBorderClass = shouldHighlightOutline
+      ? palette.activeBorder
+      : `${palette.border} bg-card/60`;
 
-  return (
-    <div
-      className={`p-5 sm:p-7 rounded-3xl border transition-all duration-300 space-y-3.5 shadow-sm relative ${cardBorderClass}`}
-    >
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <div
-            className={`size-7 rounded-full flex items-center justify-center font-bold text-xs ${palette.avatarBg} ${
-              shouldHighlightOutline
-                ? "ring-2 ring-sky-400/80 animate-pulse"
-                : ""
-            }`}
-          >
-            {speakerName.charAt(0).toUpperCase()}
-          </div>
-          <span
-            className={`px-2.5 py-0.5 text-xs font-bold rounded-lg border ${palette.badge}`}
-          >
-            {speakerName}
-          </span>
-
-          {shouldHighlightOutline && (
-            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-300 bg-sky-500/20 border border-sky-400/40 px-2.5 py-0.5 rounded-full animate-pulse">
-              <Volume2 className="size-3" />
-              <span>{t("story.dictatingIndicator")}</span>
+    return (
+      <div
+        className={`p-5 sm:p-7 rounded-3xl border transition-all duration-300 space-y-3.5 shadow-sm relative ${cardBorderClass}`}
+      >
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div
+              className={`size-7 rounded-full flex items-center justify-center font-bold text-xs ${palette.avatarBg} ${
+                shouldHighlightOutline ? "ring-2 ring-sky-400/80" : ""
+              }`}
+            >
+              {speakerName.charAt(0).toUpperCase()}
+            </div>
+            <span
+              className={`px-2.5 py-0.5 text-xs font-bold rounded-lg border ${palette.badge}`}
+            >
+              {speakerName}
             </span>
-          )}
+
+            {shouldHighlightOutline && (
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-600 dark:text-sky-300 bg-sky-500/15 border border-sky-400/40 px-2.5 py-0.5 rounded-full">
+                <Volume2 className="size-3" />
+                <span>{t("story.dictatingIndicator")}</span>
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            {onStoryItemClick && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label={t("story.clickToPlaySection")}
+                title={t("story.clickToPlaySection")}
+                onClick={() => onStoryItemClick(paragraphIndex)}
+                className="size-7 p-0 rounded-full text-muted-foreground hover:text-primary hover:bg-accent cursor-pointer"
+              >
+                <Volume2 className="size-3.5" />
+              </Button>
+            )}
+            <div className="flex items-center gap-1 text-xs text-muted-foreground">
+              <MessageSquare className="size-3.5" />
+              <span>{t("story.turnLabel", { turn: paragraphIndex + 1 })}</span>
+            </div>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <p
+          className={`${textSizeClass} font-normal leading-loose tracking-wide text-foreground selection:bg-primary/30 selection:text-foreground pl-1`}
+        >
+          {tokens.map((token, wIdx) => {
+            const wordKey = `${paragraphIndex}-${wIdx}`;
+            return (
+              <StoryWordItem
+                key={wordKey}
+                rawWord={token.rawWord}
+                cleanedWord={token.cleaned}
+                wordIndex={wIdx}
+                paragraphIndex={paragraphIndex}
+                vocabItem={token.vocabItem}
+                isActive={highlightWords && activeWordIndex === wIdx}
+                isPopoverOpen={activeWordKeyForPara === wordKey}
+                originLanguageName={originLanguageName}
+                targetLanguageCode={targetLanguageCode}
+                playingWord={playingWord}
+                onPlayWord={onPlayWord}
+                onSaveToDeck={onSaveToDeck}
+                isSavingFlashcard={savingVocabId === token.vocabItem?.id}
+                onWordClick={onWordClick}
+                onOpenPopover={onOpenPopover}
+                onClosePopover={onClosePopover}
+              />
+            );
+          })}
+        </p>
+
+        {showTranslation && transText && (
+          <div className="pt-2.5 border-t border-border text-sm sm:text-base text-muted-foreground leading-relaxed italic bg-muted/50 p-3.5 rounded-2xl border border-border">
+            <span className="text-xs uppercase tracking-wider text-primary font-bold block not-italic mb-1">
+              {speakerName} ({originLanguageName || "Translation"}):
+            </span>
+            <p>{transText}</p>
+          </div>
+        )}
+      </div>
+    );
+  }
+);
+DialogueStoryCard.displayName = "DialogueStoryCard";
+
+interface MonologueCardProps {
+  activeWordIndex: number | null;
+  activeWordKeyForPara: string | null;
+  highlightWords: boolean;
+  onClosePopover: () => void;
+  onOpenPopover: (wordKey: string) => void;
+  onPlayWord: (url?: string | null, word?: string) => void;
+  onSaveToDeck: (vocabId: number) => void;
+  onStoryItemClick?: (pIdx: number) => void;
+  onWordClick?: (paragraphIndex: number, wordIndex: number) => void;
+  originLanguageName?: string;
+  paragraphIndex: number;
+  playingWord: string | null;
+  savingVocabId: number | null;
+  shouldHighlightOutline: boolean;
+  showTranslation: boolean;
+  targetLanguageCode: string;
+  textSizeClass: string;
+  tokens: StoryToken[];
+  transText?: string;
+}
+
+const MonologueStoryCard = memo(
+  ({
+    activeWordIndex,
+    activeWordKeyForPara,
+    highlightWords,
+    onClosePopover,
+    onOpenPopover,
+    onPlayWord,
+    onSaveToDeck,
+    onStoryItemClick,
+    onWordClick,
+    originLanguageName,
+    paragraphIndex,
+    playingWord,
+    savingVocabId,
+    shouldHighlightOutline,
+    showTranslation,
+    targetLanguageCode,
+    textSizeClass,
+    tokens,
+    transText,
+  }: MonologueCardProps) => {
+    const { t } = useTranslation();
+    const monoBorderClass = shouldHighlightOutline
+      ? "border-sky-400 ring-2 ring-sky-500/40 shadow-[0_0_24px_rgba(56,189,248,0.22)] bg-card"
+      : "border-border hover:border-primary/40 bg-card/50";
+
+    return (
+      <div
+        className={`p-6 sm:p-8 rounded-3xl border transition-all duration-300 space-y-4 shadow-sm relative ${monoBorderClass}`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            {shouldHighlightOutline && (
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-600 dark:text-sky-300 bg-sky-500/15 border border-sky-400/40 px-2.5 py-0.5 rounded-full">
+                <Volume2 className="size-3" />
+                <span>{t("story.dictatingIndicator")}</span>
+              </span>
+            )}
+          </div>
+
           {onStoryItemClick && (
             <Button
               type="button"
@@ -589,112 +781,57 @@ function DialogueStoryCard({
               aria-label={t("story.clickToPlaySection")}
               title={t("story.clickToPlaySection")}
               onClick={() => onStoryItemClick(paragraphIndex)}
-              className="size-7 p-0 rounded-full text-neutral-400 hover:text-sky-400 hover:bg-neutral-800 cursor-pointer"
+              className="size-7 p-0 rounded-full text-muted-foreground hover:text-primary hover:bg-accent cursor-pointer ml-auto"
             >
               <Volume2 className="size-3.5" />
             </Button>
           )}
-          <div className="flex items-center gap-1 text-xs text-neutral-500">
-            <MessageSquare className="size-3.5" />
-            <span>{t("story.turnLabel", { turn: paragraphIndex + 1 })}</span>
-          </div>
         </div>
-      </div>
 
-      <p
-        className={`${textSizeClass} font-normal leading-loose tracking-wide text-white selection:bg-sky-500/40 selection:text-white pl-1`}
-      >
-        {renderWords(spokenText, paragraphIndex)}
-      </p>
+        <p
+          className={`${textSizeClass} font-normal leading-loose tracking-wide text-foreground selection:bg-primary/30 selection:text-foreground`}
+        >
+          {tokens.map((token, wIdx) => {
+            const wordKey = `${paragraphIndex}-${wIdx}`;
+            return (
+              <StoryWordItem
+                key={wordKey}
+                rawWord={token.rawWord}
+                cleanedWord={token.cleaned}
+                wordIndex={wIdx}
+                paragraphIndex={paragraphIndex}
+                vocabItem={token.vocabItem}
+                isActive={highlightWords && activeWordIndex === wIdx}
+                isPopoverOpen={activeWordKeyForPara === wordKey}
+                originLanguageName={originLanguageName}
+                targetLanguageCode={targetLanguageCode}
+                playingWord={playingWord}
+                onPlayWord={onPlayWord}
+                onSaveToDeck={onSaveToDeck}
+                isSavingFlashcard={savingVocabId === token.vocabItem?.id}
+                onWordClick={onWordClick}
+                onOpenPopover={onOpenPopover}
+                onClosePopover={onClosePopover}
+              />
+            );
+          })}
+        </p>
 
-      {showTranslation && transText && (
-        <div className="pt-2.5 border-t border-neutral-800/70 text-sm sm:text-base text-neutral-300 leading-relaxed italic bg-neutral-950/40 p-3.5 rounded-2xl border border-neutral-800/50">
-          <span className="text-xs uppercase tracking-wider text-sky-400 font-bold block not-italic mb-1">
-            {speakerName} ({originLanguageName || "Translation"}):
-          </span>
-          <p>{transText}</p>
-        </div>
-      )}
-    </div>
-  );
-}
-
-interface MonologueCardProps {
-  paragraphIndex: number;
-  paraText: string;
-  transText?: string;
-  shouldHighlightOutline: boolean;
-  showTranslation: boolean;
-  originLanguageName?: string;
-  textSizeClass: string;
-  renderWords: (text: string, pIdx: number) => React.ReactNode;
-  onStoryItemClick?: (pIdx: number) => void;
-}
-
-function MonologueStoryCard({
-  paragraphIndex,
-  paraText,
-  transText,
-  shouldHighlightOutline,
-  showTranslation,
-  originLanguageName,
-  textSizeClass,
-  renderWords,
-  onStoryItemClick,
-}: MonologueCardProps) {
-  const { t } = useTranslation();
-  const monoBorderClass = shouldHighlightOutline
-    ? "border-sky-400 ring-2 ring-sky-500/40 shadow-[0_0_24px_rgba(56,189,248,0.22)] bg-neutral-900/80"
-    : "border-neutral-800/60 hover:border-neutral-700/60 bg-neutral-900/30";
-
-  return (
-    <div
-      className={`p-6 sm:p-8 rounded-3xl border transition-all duration-300 space-y-4 shadow-sm relative ${monoBorderClass}`}
-    >
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          {shouldHighlightOutline && (
-            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-300 bg-sky-500/20 border border-sky-400/40 px-2.5 py-0.5 rounded-full animate-pulse">
-              <Volume2 className="size-3" />
-              <span>{t("story.dictatingIndicator")}</span>
+        {showTranslation && transText && (
+          <div className="pt-3 border-t border-border text-sm sm:text-base text-muted-foreground leading-relaxed italic bg-muted/50 p-4 rounded-2xl border border-border">
+            <span className="text-xs uppercase tracking-wider text-primary font-bold block not-italic mb-1.5">
+              {t("story.parallelTranslationHeader", {
+                origin: originLanguageName || "",
+              })}
             </span>
-          )}
-        </div>
-
-        {onStoryItemClick && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            aria-label={t("story.clickToPlaySection")}
-            title={t("story.clickToPlaySection")}
-            onClick={() => onStoryItemClick(paragraphIndex)}
-            className="size-7 p-0 rounded-full text-neutral-400 hover:text-sky-400 hover:bg-neutral-800 cursor-pointer ml-auto"
-          >
-            <Volume2 className="size-3.5" />
-          </Button>
+            <p>{transText}</p>
+          </div>
         )}
       </div>
-
-      <p
-        className={`${textSizeClass} font-normal leading-loose tracking-wide text-white selection:bg-sky-500/40 selection:text-white`}
-      >
-        {renderWords(paraText, paragraphIndex)}
-      </p>
-
-      {showTranslation && transText && (
-        <div className="pt-3 border-t border-neutral-800/80 text-sm sm:text-base text-neutral-300 leading-relaxed italic bg-neutral-950/50 p-4 rounded-2xl border border-neutral-800/60">
-          <span className="text-xs uppercase tracking-wider text-sky-400 font-bold block not-italic mb-1.5">
-            {t("story.parallelTranslationHeader", {
-              origin: originLanguageName || "",
-            })}
-          </span>
-          <p>{transText}</p>
-        </div>
-      )}
-    </div>
-  );
-}
+    );
+  }
+);
+MonologueStoryCard.displayName = "MonologueStoryCard";
 
 export function InteractiveStoryText({
   content,
@@ -790,73 +927,105 @@ export function InteractiveStoryText({
     return map;
   }, [paragraphs]);
 
-  const handleSaveToDeck = (vocabId: number) => {
-    saveFlashcardMutation.mutate(vocabId);
-  };
+  const [activeWordKey, setActiveWordKey] = useState<string | null>(null);
+  const saveFlashcardMutate = saveFlashcardMutation.mutate;
+  const savingVocabId = saveFlashcardMutation.isPending
+    ? (saveFlashcardMutation.variables ?? null)
+    : null;
 
-  const renderWords = (textToRender: string, paragraphIndex: number) => {
-    const words = textToRender.split(/\s+/u);
+  const handleSaveToDeck = useCallback(
+    (vocabId: number) => {
+      saveFlashcardMutate(vocabId);
+    },
+    [saveFlashcardMutate]
+  );
 
-    return words.map((rawWord, wIdx) => {
-      const cleaned = cleanWord(rawWord);
-      const vocabItem = resolveVocabItem(cleaned, vocabMap);
-      const isWordActive =
-        highlightWords &&
-        activeParagraphIndex === paragraphIndex &&
-        activeWordIndex === wIdx;
+  const handleOpenPopover = useCallback((wordKey: string) => {
+    setActiveWordKey(wordKey);
+  }, []);
 
-      return (
-        <StoryWordItem
-          key={wIdx}
-          rawWord={rawWord}
-          wordIndex={wIdx}
-          paragraphIndex={paragraphIndex}
-          vocabItem={vocabItem}
-          isActive={isWordActive}
-          originLanguageName={originLanguageName}
-          targetLanguageCode={targetLanguageCode}
-          playingWord={playingWord}
-          onPlayWord={playWord}
-          onSaveToDeck={handleSaveToDeck}
-          isSavingFlashcard={saveFlashcardMutation.isPending}
-          onWordClick={onWordClick}
-        />
-      );
-    });
-  };
+  const handleClosePopover = useCallback(() => {
+    setActiveWordKey(null);
+  }, []);
+
+  const tokenizedParagraphs = useMemo(
+    () =>
+      paragraphs.map((para, pIdx) => {
+        const speakerMatch = para.match(SPEAKER_LINE_REGEX);
+        const speakerName = speakerMatch?.groups?.speaker?.trim();
+        const spokenText = speakerMatch?.groups?.text?.trim() ?? para.trim();
+        const tokens: StoryToken[] = spokenText
+          .split(/\s+/u)
+          .filter((w) => w.length > 0)
+          .map((rawWord) => {
+            const cleaned = cleanWord(rawWord);
+            return {
+              cleaned,
+              rawWord,
+              vocabItem: resolveVocabItem(cleaned, vocabMap),
+            };
+          });
+
+        const transPara = translatedParagraphs[pIdx];
+        const transMatch = speakerName
+          ? transPara?.match(SPEAKER_LINE_REGEX)
+          : null;
+        const transText =
+          speakerName && transMatch?.groups?.text
+            ? transMatch.groups.text.trim()
+            : transPara;
+
+        return {
+          pIdx,
+          speakerName,
+          tokens,
+          transText,
+        };
+      }),
+    [paragraphs, translatedParagraphs, vocabMap]
+  );
 
   return (
-    <article className="space-y-6 sm:space-y-8 font-sans leading-relaxed text-neutral-100">
-      {paragraphs.map((para, pIdx) => {
-        const transPara = translatedParagraphs[pIdx];
-        const speakerMatch = para.match(SPEAKER_LINE_REGEX);
+    <article className="space-y-6 sm:space-y-8 font-sans leading-relaxed text-foreground">
+      {tokenizedParagraphs.map(({ pIdx, speakerName, tokens, transText }) => {
         const isItemActive =
           activeParagraphIndex === pIdx &&
           (isPlaying || activeParagraphIndex !== null);
         const shouldHighlightOutline = isItemActive && highlightStoryItem;
+        const activeWordIndexForPara =
+          highlightWords && activeParagraphIndex === pIdx
+            ? activeWordIndex
+            : null;
+        const activeWordKeyForPara = activeWordKey?.startsWith(`${pIdx}-`)
+          ? activeWordKey
+          : null;
 
-        if (speakerMatch?.groups?.speaker && speakerMatch.groups.text) {
-          const speakerName = speakerMatch.groups.speaker.trim();
-          const spokenText = speakerMatch.groups.text.trim();
+        if (speakerName) {
           const speakerIdx = speakerIndexMap.get(speakerName) ?? 0;
-          const transMatch = transPara?.match(SPEAKER_LINE_REGEX);
-          const transText = transMatch?.groups?.text
-            ? transMatch.groups.text.trim()
-            : transPara;
 
           return (
             <DialogueStoryCard
               key={pIdx}
               paragraphIndex={pIdx}
               speakerName={speakerName}
-              spokenText={spokenText}
-              transText={transText}
               speakerIdx={speakerIdx}
+              tokens={tokens}
+              transText={transText}
               shouldHighlightOutline={shouldHighlightOutline}
               showTranslation={showTranslation}
               originLanguageName={originLanguageName}
+              targetLanguageCode={targetLanguageCode}
               textSizeClass={textSizeClass}
-              renderWords={renderWords}
+              highlightWords={highlightWords}
+              activeWordIndex={activeWordIndexForPara}
+              activeWordKeyForPara={activeWordKeyForPara}
+              playingWord={playingWord}
+              savingVocabId={savingVocabId}
+              onOpenPopover={handleOpenPopover}
+              onClosePopover={handleClosePopover}
+              onPlayWord={playWord}
+              onSaveToDeck={handleSaveToDeck}
+              onWordClick={onWordClick}
               onStoryItemClick={onStoryItemClick}
             />
           );
@@ -866,13 +1035,23 @@ export function InteractiveStoryText({
           <MonologueStoryCard
             key={pIdx}
             paragraphIndex={pIdx}
-            paraText={para}
-            transText={transPara}
+            tokens={tokens}
+            transText={transText}
             shouldHighlightOutline={shouldHighlightOutline}
             showTranslation={showTranslation}
             originLanguageName={originLanguageName}
+            targetLanguageCode={targetLanguageCode}
             textSizeClass={textSizeClass}
-            renderWords={renderWords}
+            highlightWords={highlightWords}
+            activeWordIndex={activeWordIndexForPara}
+            activeWordKeyForPara={activeWordKeyForPara}
+            playingWord={playingWord}
+            savingVocabId={savingVocabId}
+            onOpenPopover={handleOpenPopover}
+            onClosePopover={handleClosePopover}
+            onPlayWord={playWord}
+            onSaveToDeck={handleSaveToDeck}
+            onWordClick={onWordClick}
             onStoryItemClick={onStoryItemClick}
           />
         );

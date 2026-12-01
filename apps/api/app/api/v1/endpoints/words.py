@@ -15,10 +15,10 @@ router = APIRouter(prefix="/words", tags=["Words"])
 
 @router.get("", response_model=WordListResponse)
 async def list_words(
-    language: str = Query("de", alias="lang", description="Language code, e.g. de, en, ja, zh, id"),
-    level: str | None = Query(None, description="Proficiency level filter (e.g. A1, A2, B1, B2, C1, C2)"),
-    part_of_speech: str | None = Query(None, alias="pos", description="Part of speech filter (e.g. noun, verb, conjunction)"),
-    search: str | None = Query(None, description="Search term for word lemma or translation"),
+    language: str = Query("de", alias="lang", min_length=2, max_length=10, description="Language code, e.g. de, en, ja, zh, id"),
+    level: str | None = Query(None, max_length=20, description="Proficiency level filter (e.g. A1, A2, B1, B2, C1, C2)"),
+    part_of_speech: str | None = Query(None, alias="pos", max_length=50, description="Part of speech filter (e.g. noun, verb, conjunction)"),
+    search: str | None = Query(None, max_length=120, description="Search term for word lemma or translation"),
     page: int = Query(1, ge=1, description="Page number"),
     page_size: int = Query(24, ge=1, le=100, description="Items per page"),
     db: AsyncSession = Depends(get_db),

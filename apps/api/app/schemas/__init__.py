@@ -1,9 +1,14 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from app.models import CEFRLevel, JourneyStatus, JourneyStepType, ProficiencyFramework
+
+LanguageCode = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=2, max_length=10, pattern=r"^[a-zA-Z-]+$"),
+]
 
 
 # ----------------- Base / Common -----------------
@@ -25,8 +30,14 @@ class LanguagePairResponse(ORMModel):
     is_active: bool
 
 class LanguagePairCreateRequest(BaseModel):
-    origin_language_code: str
-    target_language_code: str
+    origin_language_code: LanguageCode
+    target_language_code: LanguageCode
+
+    @model_validator(mode="after")
+    def validate_distinct_languages(self) -> "LanguagePairCreateRequest":
+        if self.origin_language_code.lower() == self.target_language_code.lower():
+            raise ValueError("origin_language_code and target_language_code must differ.")
+        return self
 
 # ----------------- Categories -----------------
 class CategoryResponse(ORMModel):
@@ -79,7 +90,7 @@ class WordFilterMetaResponse(BaseModel):
     parts_of_speech: list[FilterCountItem]
 
 class WordSaveFlashcardRequest(BaseModel):
-    word_id: int
+    word_id: int = Field(ge=1)
 
 # ----------------- Vocabulary -----------------
 class VocabularyBase(BaseModel):
@@ -132,11 +143,11 @@ class QuizResponse(ORMModel):
     sort_order: int = 0
 
 class QuizSubmissionItem(BaseModel):
-    question_id: int
-    selected_answer: str
+    question_id: int = Field(ge=1)
+    selected_answer: str = Field(min_length=1, max_length=500)
 
 class QuizSubmissionRequest(BaseModel):
-    answers: list[QuizSubmissionItem]
+    answers: list[QuizSubmissionItem] = Field(min_length=1, max_length=25)
 
 class QuestionResult(BaseModel):
     question_id: int
@@ -205,6 +216,11 @@ class FlashcardResponse(ORMModel):
     word: WordResponse | None = None
     journey_vocabulary_id: int | None = None
     journey_vocabulary: JourneyVocabularyResponse | None = None
+    snapshot_word: str | None = None
+    snapshot_translation: str | None = None
+    snapshot_meta: dict[str, object] | None = None
+    origin_language_code: str | None = None
+    target_language_code: str | None = None
     ease_factor: float
     interval_days: int
     repetitions: int
@@ -213,9 +229,21 @@ class FlashcardResponse(ORMModel):
     created_at: datetime
 
 class FlashcardCreateRequest(BaseModel):
-    vocabulary_id: int | None = None
-    word_id: int | None = None
-    journey_vocabulary_id: int | None = None
+    vocabulary_id: int | None = Field(default=None, ge=1)
+    word_id: int | None = Field(default=None, ge=1)
+    journey_vocabulary_id: int | None = Field(default=None, ge=1)
+
+    @model_validator(mode="after")
+    def validate_single_target(self) -> "FlashcardCreateRequest":
+        if (
+            self.vocabulary_id is None
+            and self.word_id is None
+            and self.journey_vocabulary_id is None
+        ):
+            raise ValueError(
+                "One of vocabulary_id, word_id, or journey_vocabulary_id must be provided."
+            )
+        return self
 
 class FlashcardReviewRequest(BaseModel):
     # Quality rating: 0 (Again/Blackout), 3 (Hard), 4 (Good), 5 (Easy)
@@ -273,11 +301,11 @@ class StoryDetailResponse(ORMModel):
 
 class StoryGenerateRequest(BaseModel):
     cefr_level: CEFRLevel = CEFRLevel.A1
-    category_slug: str = "travel"
+    category_slug: str = Field(default="travel", max_length=100, pattern=r"^[a-z0-9-]+$")
     topic_hint: str | None = Field(default=None, max_length=200)
-    target_language_code: str = "de"
-    origin_language_code: str = "id"
-    story_type: str | None = "auto"  # "auto", "dialogue", "monologue"
+    target_language_code: LanguageCode = "de"
+    origin_language_code: LanguageCode = "id"
+    story_type: Literal["auto", "dialogue", "monologue"] | None = "auto"
 
 # ----------------- AI Structured Output Schemas -----------------
 class GeneratedVocabularyItem(BaseModel):
@@ -320,9 +348,9 @@ class GeneratedStoryBundle(BaseModel):
 
 # ----------------- Learning Journeys -----------------
 class ClarificationAnswerItem(BaseModel):
-    question_id: str
-    question: str
-    answer: str
+    question_id: str = Field(min_length=1, max_length=80)
+    question: str = Field(min_length=1, max_length=300)
+    answer: str = Field(max_length=500)
 
 class ClarificationQuestionItem(BaseModel):
     id: str
@@ -333,9 +361,9 @@ class ClarificationQuestionItem(BaseModel):
 
 class JourneyClarifyRequest(BaseModel):
     purpose: str = Field(min_length=2, max_length=500)
-    origin_language_code: str = "id"
-    target_language_code: str = "de"
-    answers: list[ClarificationAnswerItem] = Field(default_factory=list)
+    origin_language_code: LanguageCode = "id"
+    target_language_code: LanguageCode = "de"
+    answers: list[ClarificationAnswerItem] = Field(default_factory=list, max_length=10)
     round: int = Field(default=1, ge=1, le=3)
 
 class JourneyClarifyResponse(BaseModel):
@@ -348,10 +376,10 @@ class JourneyClarifyResponse(BaseModel):
 
 class JourneyPromptPreviewRequest(BaseModel):
     purpose: str = Field(min_length=2, max_length=500)
-    clarifications: list[ClarificationAnswerItem] = Field(default_factory=list)
+    clarifications: list[ClarificationAnswerItem] = Field(default_factory=list, max_length=10)
     cefr_level: CEFRLevel = CEFRLevel.B1
-    origin_language_code: str = "id"
-    target_language_code: str = "de"
+    origin_language_code: LanguageCode = "id"
+    target_language_code: LanguageCode = "de"
 
 class JourneyPromptPreviewResponse(BaseModel):
     synthesized_prompt: str
@@ -362,11 +390,11 @@ class JourneyPromptPreviewResponse(BaseModel):
 
 class JourneyGenerateRequest(BaseModel):
     purpose: str = Field(min_length=2, max_length=500)
-    clarifications: list[ClarificationAnswerItem] = Field(default_factory=list)
+    clarifications: list[ClarificationAnswerItem] = Field(default_factory=list, max_length=10)
     cefr_level: CEFRLevel = CEFRLevel.B1
-    origin_language_code: str = "id"
-    target_language_code: str = "de"
-    custom_prompt_override: str | None = None
+    origin_language_code: LanguageCode = "id"
+    target_language_code: LanguageCode = "de"
+    custom_prompt_override: str | None = Field(default=None, max_length=2000)
 
 class CheckpointQuestionItem(BaseModel):
     id: str
@@ -438,11 +466,11 @@ class JourneyStepPrepareResponse(BaseModel):
     newly_generated: bool = False
 
 class CheckpointAnswerSubmission(BaseModel):
-    question_id: str
-    selected_answer: str
+    question_id: str = Field(min_length=1, max_length=80)
+    selected_answer: str = Field(min_length=1, max_length=500)
 
 class JourneyStepCompleteRequest(BaseModel):
-    quiz_answers: list[CheckpointAnswerSubmission] = Field(default_factory=list)
+    quiz_answers: list[CheckpointAnswerSubmission] = Field(default_factory=list, max_length=25)
 
 class CheckpointQuestionResult(BaseModel):
     question_id: str

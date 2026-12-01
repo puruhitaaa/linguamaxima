@@ -47,9 +47,9 @@ function getStepButtonClass(
     return "border-amber-500/50 bg-amber-500/5 hover:border-amber-400 hover:bg-amber-500/10";
   }
   if (isCompleted) {
-    return "border-emerald-500/25 bg-neutral-950/70 hover:border-emerald-500/50";
+    return "border-emerald-500/25 bg-card/70 hover:border-emerald-500/50";
   }
-  return "border-neutral-800 bg-neutral-950/60 hover:border-neutral-700 hover:bg-neutral-900";
+  return "border-border bg-background/60 hover:border-ring/50 hover:bg-muted/70";
 }
 
 function getStepIconWrapClass(
@@ -58,15 +58,15 @@ function getStepIconWrapClass(
   isCompleted: boolean
 ): string {
   if (isCompleted) {
-    return "bg-emerald-500/15 border-emerald-500/40 text-emerald-300";
+    return "bg-emerald-500/15 border-emerald-500/40 text-emerald-600 dark:text-emerald-300";
   }
   if (isRecommended) {
-    return "bg-amber-500/15 border-amber-500/40 text-amber-300";
+    return "bg-amber-500/15 border-amber-500/40 text-amber-600 dark:text-amber-300";
   }
   if (isSelected) {
-    return "bg-sky-500/20 border-sky-400/50 text-sky-300";
+    return "bg-sky-500/20 border-sky-400/50 text-sky-600 dark:text-sky-300";
   }
-  return "bg-neutral-900 border-neutral-700 text-neutral-300 group-hover:text-white";
+  return "bg-muted border-border text-muted-foreground group-hover:text-foreground";
 }
 
 export function JourneyTree({
@@ -80,11 +80,11 @@ export function JourneyTree({
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between px-1">
-        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-neutral-300">
-          <GitBranch className="size-4 text-sky-400" />
+        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-foreground/85">
+          <GitBranch className="size-4 text-sky-600 dark:text-sky-400" />
           <span>Learning Experience Tree</span>
         </div>
-        <span className="text-[11px] text-neutral-400">
+        <span className="text-[11px] text-muted-foreground">
           {phases.length} {phases.length === 1 ? "phase" : "phases"}
         </span>
       </div>
@@ -103,7 +103,7 @@ export function JourneyTree({
           return (
             <div
               key={phase.id}
-              className="rounded-2xl border border-neutral-800 bg-neutral-900/70 p-4 space-y-4"
+              className="rounded-2xl border border-border bg-card/80 p-4 space-y-4"
             >
               {/* Phase Trunk Header */}
               <div className="space-y-2">
@@ -112,18 +112,18 @@ export function JourneyTree({
                     <span
                       className={`shrink-0 size-7 rounded-lg flex items-center justify-center text-xs font-extrabold border ${
                         allDone
-                          ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
-                          : "bg-sky-500/15 border-sky-500/40 text-sky-300"
+                          ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-600 dark:text-emerald-300"
+                          : "bg-sky-500/15 border-sky-500/40 text-sky-600 dark:text-sky-300"
                       }`}
                     >
                       {phase.phase_number}
                     </span>
                     <div className="min-w-0">
-                      <h3 className="text-sm font-bold text-white leading-snug">
+                      <h3 className="text-sm font-bold text-foreground leading-snug">
                         {phase.title}
                       </h3>
                       {phase.title_translated && (
-                        <p className="text-xs text-neutral-400 truncate">
+                        <p className="text-xs text-muted-foreground truncate">
                           {phase.title_translated}
                         </p>
                       )}
@@ -133,8 +133,8 @@ export function JourneyTree({
                     variant="outline"
                     className={`shrink-0 text-[10px] font-bold ${
                       allDone
-                        ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-                        : "border-neutral-700 bg-neutral-950 text-neutral-300"
+                        ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300"
+                        : "border-border bg-background text-foreground/80"
                     }`}
                   >
                     {completedPhaseSteps}/{phase.steps.length}
@@ -142,21 +142,18 @@ export function JourneyTree({
                 </div>
 
                 {phase.milestone_goal && (
-                  <p className="text-xs text-neutral-400 leading-relaxed pl-9">
+                  <p className="text-xs text-muted-foreground leading-relaxed pl-9">
                     {phase.milestone_goal}
                   </p>
                 )}
 
                 <div className="pl-9">
-                  <Progress
-                    value={phasePercent}
-                    className="h-1 bg-neutral-800"
-                  />
+                  <Progress value={phasePercent} className="h-1" />
                 </div>
               </div>
 
               {/* Phase Branch Nodes */}
-              <div className="relative pl-4 space-y-2.5 before:absolute before:left-[13px] before:top-2 before:bottom-2 before:w-px before:bg-neutral-800">
+              <div className="relative pl-4 space-y-2.5 before:absolute before:left-[13px] before:top-2 before:bottom-2 before:w-px before:bg-border">
                 {phase.steps.map((step) => {
                   const Icon = STEP_ICONS[step.step_type];
                   const isSelected = step.id === selectedStepId;
@@ -190,17 +187,17 @@ export function JourneyTree({
 
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                             {STEP_LABELS[step.step_type]}
                           </span>
                           {isRecommended && (
-                            <Badge className="bg-amber-500/20 text-amber-300 border-amber-500/30 text-[10px] px-1.5 py-0 h-4 gap-1">
+                            <Badge className="bg-amber-500/20 text-amber-600 dark:text-amber-300 border-amber-500/30 text-[10px] px-1.5 py-0 h-4 gap-1">
                               <Sparkles className="size-2.5" />
                               {t("journeys.nextRecommendedBadge")}
                             </Badge>
                           )}
                           {step.is_completed && (
-                            <Badge className="bg-emerald-500/15 text-emerald-300 border-emerald-500/30 text-[10px] px-1.5 py-0 h-4">
+                            <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/30 text-[10px] px-1.5 py-0 h-4">
                               {t("journeys.completedBadge")}
                             </Badge>
                           )}
@@ -208,18 +205,18 @@ export function JourneyTree({
                             step.best_score !== undefined && (
                               <Badge
                                 variant="outline"
-                                className="border-neutral-700 text-neutral-300 text-[10px] px-1.5 py-0 h-4"
+                                className="border-border text-foreground/80 text-[10px] px-1.5 py-0 h-4"
                               >
                                 {Math.round(step.best_score)}%
                               </Badge>
                             )}
                         </div>
 
-                        <p className="text-sm font-semibold text-white leading-snug">
+                        <p className="text-sm font-semibold text-foreground leading-snug">
                           {step.title}
                         </p>
 
-                        <div className="flex items-center gap-3 text-[11px] text-neutral-400">
+                        <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
                           {step.vocabularies.length > 0 && (
                             <span>{step.vocabularies.length} words</span>
                           )}
@@ -231,7 +228,9 @@ export function JourneyTree({
                             )}
                           {step.step_type === "story_lesson" &&
                             step.is_story_prepared && (
-                              <span className="text-sky-400">Story Ready</span>
+                              <span className="text-sky-600 dark:text-sky-400">
+                                Story Ready
+                              </span>
                             )}
                         </div>
                       </div>

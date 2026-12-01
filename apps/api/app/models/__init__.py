@@ -9,6 +9,7 @@ from sqlalchemy import (
     Enum,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -52,7 +53,7 @@ class JourneyStepType(enum.StrEnum):
 class Language(Base):
     __tablename__ = "languages"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     code = Column(String(10), unique=True, nullable=False, index=True)
     name = Column(String(100), nullable=False)
     native_name = Column(String(100), nullable=True)
@@ -66,9 +67,9 @@ class Language(Base):
 class LanguagePair(Base):
     __tablename__ = "language_pairs"
 
-    id = Column(Integer, primary_key=True, index=True)
-    origin_language_id = Column(Integer, ForeignKey("languages.id", ondelete="CASCADE"), nullable=False)
-    target_language_id = Column(Integer, ForeignKey("languages.id", ondelete="CASCADE"), nullable=False)
+    id = Column(Integer, primary_key=True)
+    origin_language_id = Column(Integer, ForeignKey("languages.id", ondelete="CASCADE"), nullable=False, index=True)
+    target_language_id = Column(Integer, ForeignKey("languages.id", ondelete="CASCADE"), nullable=False, index=True)
     is_active = Column(Boolean, default=True, nullable=False)
 
     __table_args__ = (
@@ -81,17 +82,21 @@ class LanguagePair(Base):
 class Category(Base):
     __tablename__ = "categories"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     name = Column(String(100), nullable=False)
     slug = Column(String(100), unique=True, nullable=False, index=True)
     icon = Column(String(50), nullable=True)
 
 class Story(Base):
     __tablename__ = "stories"
+    __table_args__ = (
+        Index("ix_stories_pair_pub_journey_level", "language_pair_id", "is_published", "is_journey_story", "cefr_level"),
+        Index("ix_stories_created_at", "created_at"),
+    )
 
-    id = Column(Integer, primary_key=True, index=True)
-    language_pair_id = Column(Integer, ForeignKey("language_pairs.id", ondelete="SET NULL"), nullable=True)
-    category_id = Column(Integer, ForeignKey("categories.id", ondelete="SET NULL"), nullable=True)
+    id = Column(Integer, primary_key=True)
+    language_pair_id = Column(Integer, ForeignKey("language_pairs.id", ondelete="SET NULL"), nullable=True, index=True)
+    category_id = Column(Integer, ForeignKey("categories.id", ondelete="SET NULL"), nullable=True, index=True)
     cefr_level = Column(Enum(CEFRLevel, native_enum=False), nullable=False, index=True)
     title = Column(String(500), nullable=False)
     title_translated = Column(String(500), nullable=True)
@@ -111,15 +116,15 @@ class Story(Base):
 
     language_pair = relationship("LanguagePair", lazy="joined")
     category = relationship("Category", lazy="joined")
-    vocabulary = relationship("Vocabulary", back_populates="story", cascade="all, delete-orphan", lazy="selectin")
-    grammar_tips = relationship("GrammarTip", back_populates="story", cascade="all, delete-orphan", lazy="selectin", order_by="GrammarTip.sort_order")
-    quizzes = relationship("Quiz", back_populates="story", cascade="all, delete-orphan", lazy="selectin", order_by="Quiz.sort_order")
-    progress = relationship("UserProgress", back_populates="story", cascade="all, delete-orphan", lazy="selectin")
+    vocabulary = relationship("Vocabulary", back_populates="story", cascade="all, delete-orphan", lazy="select")
+    grammar_tips = relationship("GrammarTip", back_populates="story", cascade="all, delete-orphan", lazy="select", order_by="GrammarTip.sort_order")
+    quizzes = relationship("Quiz", back_populates="story", cascade="all, delete-orphan", lazy="select", order_by="Quiz.sort_order")
+    progress = relationship("UserProgress", back_populates="story", cascade="all, delete-orphan", lazy="select")
 
 class Vocabulary(Base):
     __tablename__ = "vocabulary"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     story_id = Column(Integer, ForeignKey("stories.id", ondelete="CASCADE"), nullable=False, index=True)
     word = Column(String(200), nullable=False, index=True)
     translation = Column(String(200), nullable=False)
@@ -136,8 +141,11 @@ class Vocabulary(Base):
 
 class Word(Base):
     __tablename__ = "words"
+    __table_args__ = (
+        Index("ix_words_lang_level_pos", "language_id", "normalized_level", "part_of_speech"),
+    )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     language_id = Column(Integer, ForeignKey("languages.id", ondelete="CASCADE"), nullable=False, index=True)
     lemma = Column(String(200), nullable=False, index=True)
     normalized_level = Column(Enum(CEFRLevel, native_enum=False), nullable=False, index=True)
@@ -159,7 +167,7 @@ class Word(Base):
 class GrammarTip(Base):
     __tablename__ = "grammar_tips"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     story_id = Column(Integer, ForeignKey("stories.id", ondelete="CASCADE"), nullable=False, index=True)
     title = Column(String(200), nullable=False)
     explanation = Column(Text, nullable=False)
@@ -173,7 +181,7 @@ class GrammarTip(Base):
 class Quiz(Base):
     __tablename__ = "quizzes"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     story_id = Column(Integer, ForeignKey("stories.id", ondelete="CASCADE"), nullable=False, index=True)
     question_type = Column(String(50), nullable=False)  # multiple_choice, article, fill_blank, true_false
     question = Column(Text, nullable=False)
@@ -188,23 +196,36 @@ class Quiz(Base):
 class UserProgress(Base):
     __tablename__ = "user_progress"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     story_id = Column(Integer, ForeignKey("stories.id", ondelete="CASCADE"), nullable=False, unique=True, index=True)
-    completed_at = Column(DateTime(timezone=True), nullable=True)
+    completed_at = Column(DateTime(timezone=True), nullable=True, index=True)
     quiz_score = Column(Integer, nullable=True)  # Percentage 0-100
     quiz_attempts = Column(Integer, default=0)
     is_favorite = Column(Boolean, default=False, index=True)
-    last_accessed_at = Column(DateTime(timezone=True), default=utcnow)
+    last_accessed_at = Column(DateTime(timezone=True), default=utcnow, index=True)
 
     story = relationship("Story", back_populates="progress")
 
 class Flashcard(Base):
     __tablename__ = "flashcards"
+    __table_args__ = (
+        Index(
+            "ix_flashcards_lang_next_review",
+            "origin_language_code",
+            "target_language_code",
+            "next_review",
+        ),
+    )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     vocabulary_id = Column(Integer, ForeignKey("vocabulary.id", ondelete="CASCADE"), nullable=True, unique=True, index=True)
     word_id = Column(Integer, ForeignKey("words.id", ondelete="CASCADE"), nullable=True, unique=True, index=True)
-    journey_vocabulary_id = Column(Integer, ForeignKey("journey_vocabularies.id", ondelete="CASCADE"), nullable=True, unique=True, index=True)
+    journey_vocabulary_id = Column(Integer, ForeignKey("journey_vocabularies.id", ondelete="SET NULL"), nullable=True, unique=True, index=True)
+    snapshot_word = Column(String(200), nullable=True)
+    snapshot_translation = Column(String(300), nullable=True)
+    snapshot_meta = Column(JSON, nullable=True)
+    origin_language_code = Column(String(10), nullable=True, index=True)
+    target_language_code = Column(String(10), nullable=True, index=True)
     ease_factor = Column(Float, default=2.5)
     interval_days = Column(Integer, default=0)
     repetitions = Column(Integer, default=0)
@@ -218,8 +239,11 @@ class Flashcard(Base):
 
 class LearningJourney(Base):
     __tablename__ = "learning_journeys"
+    __table_args__ = (
+        Index("ix_journeys_pair_status_pinned", "language_pair_id", "status", "is_pinned"),
+    )
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     language_pair_id = Column(Integer, ForeignKey("language_pairs.id", ondelete="SET NULL"), nullable=True, index=True)
     cefr_level = Column(Enum(CEFRLevel, native_enum=False), nullable=False, index=True)
     title = Column(String(300), nullable=False)
@@ -249,13 +273,13 @@ class LearningJourney(Base):
         back_populates="journey",
         cascade="all, delete-orphan",
         order_by="JourneyPhase.phase_number",
-        lazy="selectin",
+        lazy="select",
     )
 
 class JourneyPhase(Base):
     __tablename__ = "journey_phases"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     journey_id = Column(Integer, ForeignKey("learning_journeys.id", ondelete="CASCADE"), nullable=False, index=True)
     phase_number = Column(Integer, nullable=False)
     title = Column(String(250), nullable=False)
@@ -269,13 +293,13 @@ class JourneyPhase(Base):
         back_populates="phase",
         cascade="all, delete-orphan",
         order_by="JourneyStep.step_order",
-        lazy="selectin",
+        lazy="select",
     )
 
 class JourneyStep(Base):
     __tablename__ = "journey_steps"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     phase_id = Column(Integer, ForeignKey("journey_phases.id", ondelete="CASCADE"), nullable=False, index=True)
     journey_id = Column(Integer, ForeignKey("learning_journeys.id", ondelete="CASCADE"), nullable=False, index=True)
     step_order = Column(Integer, nullable=False)
@@ -296,19 +320,19 @@ class JourneyStep(Base):
     best_score = Column(Integer, nullable=True)
 
     phase = relationship("JourneyPhase", back_populates="steps")
-    story = relationship("Story", lazy="joined")
+    story = relationship("Story", lazy="select")
     vocabularies = relationship(
         "JourneyVocabulary",
         back_populates="step",
         cascade="all, delete-orphan",
         order_by="JourneyVocabulary.id",
-        lazy="selectin",
+        lazy="select",
     )
 
 class JourneyVocabulary(Base):
     __tablename__ = "journey_vocabularies"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     journey_id = Column(Integer, ForeignKey("learning_journeys.id", ondelete="CASCADE"), nullable=False, index=True)
     step_id = Column(Integer, ForeignKey("journey_steps.id", ondelete="CASCADE"), nullable=False, index=True)
     word = Column(String(200), nullable=False, index=True)
@@ -322,4 +346,4 @@ class JourneyVocabulary(Base):
     is_mastered = Column(Boolean, default=False, nullable=False)
 
     step = relationship("JourneyStep", back_populates="vocabularies")
-    flashcards = relationship("Flashcard", back_populates="journey_vocabulary", cascade="all, delete-orphan")
+    flashcards = relationship("Flashcard", back_populates="journey_vocabulary", passive_deletes=True)

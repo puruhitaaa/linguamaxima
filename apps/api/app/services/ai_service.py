@@ -1,6 +1,5 @@
 import json
 import logging
-import os
 from typing import TypeVar
 
 import litellm
@@ -75,7 +74,8 @@ class AIService:
         required_vocabulary: list[str] | None = None,
     ) -> tuple[str, str]:
         guidelines = CEFR_GUIDELINES.get(cefr_level, CEFR_GUIDELINES[CEFRLevel.A1])
-        topic_clause = f" specifically about '{topic_hint}'" if topic_hint else ""
+        safe_topic = topic_hint.replace("<", "&lt;").replace(">", "&gt;") if topic_hint else ""
+        topic_clause = f" specifically about <topic>{safe_topic}</topic>" if safe_topic else ""
         vocab_clause = ""
         if required_vocabulary:
             vocab_joined = ", ".join(required_vocabulary[:12])
@@ -204,13 +204,14 @@ Respond with valid JSON only matching the schema:
             cleaned = "\n".join(lines).strip()
         return cleaned
 
-    def _configure_provider_env(self) -> None:
-        if settings.gemini_api_key:
-            os.environ["GEMINI_API_KEY"] = settings.gemini_api_key
-        if settings.groq_api_key:
-            os.environ["GROQ_API_KEY"] = settings.groq_api_key
-        if settings.openai_api_key:
-            os.environ["OPENAI_API_KEY"] = settings.openai_api_key
+    def _get_provider_api_key(self, provider: str) -> str | None:
+        if provider == "gemini":
+            return settings.gemini_api_key or None
+        if provider == "groq":
+            return settings.groq_api_key or None
+        if provider == "openai":
+            return settings.openai_api_key or None
+        return None
 
     async def _call_llm_json(
         self,
@@ -221,13 +222,14 @@ Respond with valid JSON only matching the schema:
         task_label: str = "generation",
     ) -> tuple[TModel | None, str, str]:
         """Calls LiteLLM with primary/fallback models, 1-shot JSON repair, and validates against schema_cls."""
-        self._configure_provider_env()
         models_to_try = [
             (settings.default_ai_model, "gemini"),
             (settings.fallback_ai_model, "groq"),
         ]
 
         for model_name, provider in models_to_try:
+            api_key = self._get_provider_api_key(provider)
+            extra_kwargs: dict[str, object] = {"api_key": api_key} if api_key else {}
             try:
                 logger.info(f"Attempting {task_label} with model {model_name}...")
                 response = await litellm.acompletion(
@@ -239,6 +241,7 @@ Respond with valid JSON only matching the schema:
                     response_format={"type": "json_object"},
                     temperature=temperature,
                     timeout=settings.ai_timeout_seconds,
+                    **extra_kwargs,
                 )
                 content_raw = response.choices[0].message.content
                 cleaned_json = self._clean_json_response(content_raw)
@@ -266,6 +269,7 @@ Respond with valid JSON only matching the schema:
                         response_format={"type": "json_object"},
                         temperature=0.2,
                         timeout=settings.ai_timeout_seconds,
+                        **extra_kwargs,
                     )
                     repaired_raw = repair_response.choices[0].message.content
                     repaired_data = json.loads(self._clean_json_response(repaired_raw))
@@ -723,10 +727,12 @@ Respond with valid JSON only matching the schema:
             f"Respond ONLY with valid raw JSON."
         )
 
+        # Sanitize XML tag boundaries inside user-provided goal strings
+        safe_purpose = purpose.replace("<", "&lt;").replace(">", "&gt;")
         user_prompt = f"""
 Evaluate whether the learner's stated purpose is thorough enough to generate a highly tailored, domain-specific {target_lang} curriculum.
 
-Learner's Initial Purpose: "{purpose}"
+Learner's Initial Purpose: <user_purpose>{safe_purpose}</user_purpose>
 Clarification Round: {round_num} (maximum 2 rounds)
 Previous Q&A:
 {qa_block}
@@ -790,7 +796,7 @@ Return JSON strictly matching:
             "that will drive AI generation of a structured language learning tree. Respond ONLY with valid JSON."
         )
         user_prompt = f"""
-Goal: {purpose}
+Goal: <user_purpose>{purpose.replace("<", "&lt;").replace(">", "&gt;")}</user_purpose>
 Target Language: {target_lang}
 Learner Native Language: {origin_lang}
 Selected CEFR Level: {cefr_level.value} (Grammar: {guidelines['grammar']}; Vocabulary scope: {guidelines['vocab']})
@@ -843,12 +849,13 @@ Return JSON strictly matching:
             f"Respond ONLY with valid raw JSON."
         )
 
+        safe_synthesized = synthesized_prompt.replace("<", "&lt;").replace(">", "&gt;")
         user_prompt = f"""
 Master Learning Prompt:
-{synthesized_prompt}
+<synthesized_prompt>{safe_synthesized}</synthesized_prompt>
 
 Parameters:
-- Original Goal: {purpose}
+- Original Goal: <user_purpose>{purpose.replace("<", "&lt;").replace(">", "&gt;")}</user_purpose>
 - Target Language: {target_lang}
 - Native Language (Translations & Explanations): {origin_lang}
 - CEFR Level: {cefr_level.value}

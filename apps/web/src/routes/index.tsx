@@ -1,5 +1,7 @@
-import { Button } from "@linguamaxima/ui/components/button";
+import { Button, buttonVariants } from "@linguamaxima/ui/components/button";
 import { Input } from "@linguamaxima/ui/components/input";
+import { Skeleton } from "@linguamaxima/ui/components/skeleton";
+import { cn } from "@linguamaxima/ui/lib/utils";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import {
   AlertCircle,
@@ -18,13 +20,13 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { z } from "zod";
 
-import { GenerateStoryDialog } from "../components/generate-story-dialog";
-import { LanguagePairModal } from "../components/language-pair-modal";
-import { LearningJourneyModal } from "../components/learning-journey-modal";
+import { useGlobalModals } from "../components/global-modals";
 import { StoryCard } from "../components/story-card";
+import { api } from "../lib/api";
 import { useTranslation } from "../lib/i18n";
 import { useLanguagePair } from "../lib/language-context";
 import {
+  queryKeys,
   useCategories,
   useInfiniteStories,
   useJourneys,
@@ -53,6 +55,29 @@ const storiesSearchSchema = z.object({
 
 export const Route = createFileRoute("/")({
   component: HomeComponent,
+  head: () => ({
+    meta: [
+      {
+        title:
+          "LinguaMaxima — Graded Bilingual Stories & Interactive Vocabulary",
+      },
+      {
+        content:
+          "Read CEFR-graded bilingual stories with synchronized audio, instant dictionary lookups, and spaced-repetition flashcards.",
+        name: "description",
+      },
+    ],
+  }),
+  loader: async ({ context }) => {
+    try {
+      await context.queryClient.ensureQueryData({
+        queryFn: () => api.getCategories(),
+        queryKey: queryKeys.categories,
+      });
+    } catch {
+      // Allow client hydration to retry when SSR API is unavailable
+    }
+  },
   validateSearch: (search: Record<string, unknown>) => {
     const parsed = storiesSearchSchema.safeParse(search);
     return parsed.success ? parsed.data : {};
@@ -72,21 +97,21 @@ function ActiveJourneyBanner({
   }
 
   return (
-    <div className="rounded-2xl border border-emerald-500/25 bg-gradient-to-r from-emerald-500/10 via-neutral-900 to-neutral-900 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div className="rounded-2xl border border-emerald-500/25 bg-gradient-to-r from-emerald-500/10 via-card to-card px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div className="flex items-center gap-3 min-w-0">
-        <div className="size-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 flex items-center justify-center shrink-0">
+        <div className="size-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-300 flex items-center justify-center shrink-0">
           <Compass className="size-4" />
         </div>
         <div className="min-w-0">
-          <div className="flex items-center gap-2 text-xs font-bold text-white truncate">
+          <div className="flex items-center gap-2 text-xs font-bold text-foreground truncate">
             <span>{topJourney.title}</span>
-            <span className="px-1.5 py-0.5 rounded bg-neutral-800 text-neutral-300 text-[10px]">
+            <span className="px-1.5 py-0.5 rounded bg-muted text-foreground/80 text-[10px]">
               {topJourney.cefr_level} ·{" "}
               {Math.round(topJourney.progress_percentage)}%
             </span>
           </div>
           {topJourney.next_step_title && (
-            <p className="text-[11px] text-neutral-400 truncate">
+            <p className="text-[11px] text-muted-foreground truncate">
               Next up: {topJourney.next_step_title}
             </p>
           )}
@@ -96,21 +121,20 @@ function ActiveJourneyBanner({
       <div className="flex items-center gap-2 shrink-0">
         <Link
           to="/journeys"
-          className="text-xs font-semibold text-neutral-300 hover:text-white px-2.5 py-1.5"
+          className="text-xs font-semibold text-muted-foreground hover:text-foreground px-2.5 py-1.5 transition-colors"
         >
           All Journeys ({journeys.length})
         </Link>
         <Link
           to="/journeys/$journeyId"
           params={{ journeyId: String(topJourney.id) }}
+          className={cn(
+            buttonVariants({ size: "sm" }),
+            "bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold gap-1.5"
+          )}
         >
-          <Button
-            size="sm"
-            className="bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold gap-1.5 cursor-pointer"
-          >
-            <span>{continueLabel}</span>
-            <ArrowRight className="size-3.5" />
-          </Button>
+          <span>{continueLabel}</span>
+          <ArrowRight className="size-3.5" />
         </Link>
       </div>
     </div>
@@ -160,8 +184,8 @@ function HomeCategoryRow({
             onClick={() => onSelectCategory("all")}
             className={`px-3.5 py-1.5 rounded-full font-medium transition-colors shrink-0 whitespace-nowrap cursor-pointer ${
               selectedCategory === "all"
-                ? "bg-neutral-100 text-neutral-900 font-semibold"
-                : "bg-neutral-900 text-neutral-400 hover:text-neutral-200 hover:bg-neutral-800 border border-neutral-800"
+                ? "bg-foreground text-background font-semibold"
+                : "bg-card text-muted-foreground hover:text-foreground hover:bg-muted border border-border"
             }`}
           >
             {t("home.allCategories")}
@@ -173,8 +197,8 @@ function HomeCategoryRow({
               onClick={() => onSelectCategory(cat.slug)}
               className={`px-3.5 py-1.5 rounded-full font-medium transition-colors shrink-0 whitespace-nowrap cursor-pointer ${
                 selectedCategory === cat.slug
-                  ? "bg-neutral-100 text-neutral-900 font-semibold"
-                  : "bg-neutral-900 text-neutral-400 hover:text-neutral-200 hover:bg-neutral-800 border border-neutral-800"
+                  ? "bg-foreground text-background font-semibold"
+                  : "bg-card text-muted-foreground hover:text-foreground hover:bg-muted border border-border"
               }`}
             >
               {tCategory(cat.slug)}
@@ -188,8 +212,8 @@ function HomeCategoryRow({
         onClick={onToggleIncludeJourneyStories}
         className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors shrink-0 whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${
           includeJourneyStories
-            ? "bg-sky-500/15 border-sky-500/40 text-sky-300"
-            : "bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-neutral-200 hover:border-neutral-700"
+            ? "bg-sky-500/15 border-sky-500/40 text-sky-600 dark:text-sky-300"
+            : "bg-card border-border text-muted-foreground hover:text-foreground"
         }`}
       >
         <Compass className="size-3.5" />
@@ -209,8 +233,9 @@ function HomeComponent() {
   const includeJourneyStories = searchParams.include_journey_stories ?? false;
 
   const { t } = useTranslation();
+  const { openGenerateStory, openLanguagePair, openLearningJourney } =
+    useGlobalModals();
   const { getLanguageFlag, originLanguage, targetLanguage } = useLanguagePair();
-  const [isLangModalOpen, setIsLangModalOpen] = useState(false);
   const [searchInput, setSearchInput] = useState(searchParam);
 
   useEffect(() => {
@@ -267,6 +292,7 @@ function HomeComponent() {
 
   const handleSelectLevel = (lvl: (typeof CEFR_TABS)[number]) => {
     navigate({
+      replace: true,
       search: (prev) => ({
         ...prev,
         level: lvl,
@@ -276,6 +302,7 @@ function HomeComponent() {
 
   const handleSelectCategory = (catSlug: string) => {
     navigate({
+      replace: true,
       search: (prev) => ({
         ...prev,
         category: catSlug,
@@ -285,6 +312,7 @@ function HomeComponent() {
 
   const handleToggleScope = (scope: "pair" | "all") => {
     navigate({
+      replace: true,
       search: (prev) => ({
         ...prev,
         language_scope: scope,
@@ -294,6 +322,7 @@ function HomeComponent() {
 
   const handleToggleIncludeJourneyStories = () => {
     navigate({
+      replace: true,
       search: (prev) => ({
         ...prev,
         include_journey_stories: !includeJourneyStories,
@@ -317,10 +346,7 @@ function HomeComponent() {
       return (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
           {Array.from({ length: 6 }).map((_, i) => (
-            <div
-              key={i}
-              className="h-72 rounded-xl bg-neutral-900/60 border border-neutral-800 animate-pulse"
-            />
+            <Skeleton key={i} className="h-72 rounded-xl" />
           ))}
         </div>
       );
@@ -328,22 +354,22 @@ function HomeComponent() {
 
     if (isError) {
       return (
-        <div className="text-center py-16 px-4 rounded-2xl bg-neutral-900/30 border border-neutral-800/80 space-y-4 max-w-md mx-auto">
-          <div className="size-12 rounded-full bg-red-500/10 text-red-400 flex items-center justify-center mx-auto">
+        <div className="text-center py-16 px-4 rounded-2xl bg-card/50 border border-border space-y-4 max-w-md mx-auto">
+          <div className="size-12 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto">
             <AlertCircle className="size-6" />
           </div>
           <div className="space-y-1">
-            <h3 className="text-lg font-bold text-white">
+            <h3 className="text-lg font-bold text-foreground">
               {t("common.failedLoad", { item: t("common.stories") })}
             </h3>
-            <p className="text-xs text-neutral-400">
+            <p className="text-xs text-muted-foreground">
               {t("common.networkError")}
             </p>
           </div>
           <Button
             onClick={() => refetch()}
             variant="outline"
-            className="gap-2 border-neutral-700 text-neutral-200 hover:bg-neutral-800 text-xs"
+            className="gap-2 text-xs cursor-pointer"
           >
             <RotateCcw className="size-3.5" />
             <span>{t("common.retry")}</span>
@@ -355,7 +381,7 @@ function HomeComponent() {
     if (stories.length > 0) {
       return (
         <div className="space-y-8">
-          <div className="flex items-center justify-between text-xs text-neutral-400 px-1">
+          <div className="flex items-center justify-between text-xs text-muted-foreground px-1">
             <span>
               {t("home.showingStoriesCount", {
                 count: stories.length,
@@ -365,8 +391,8 @@ function HomeComponent() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {stories.map((story) => (
-              <StoryCard key={story.id} story={story} />
+            {stories.map((story, idx) => (
+              <StoryCard key={story.id} story={story} priority={idx < 3} />
             ))}
           </div>
 
@@ -377,10 +403,10 @@ function HomeComponent() {
                 variant="outline"
                 onClick={() => fetchNextPage()}
                 disabled={isFetchingNextPage}
-                className="gap-2 border-neutral-800 bg-neutral-900 text-neutral-200 hover:bg-neutral-800 hover:text-white rounded-xl h-10 px-6 text-xs font-semibold cursor-pointer"
+                className="gap-2 rounded-xl h-10 px-6 text-xs font-semibold cursor-pointer"
               >
                 {isFetchingNextPage && (
-                  <Loader2 className="size-4 animate-spin text-sky-400" />
+                  <Loader2 className="size-4 animate-spin text-sky-600 dark:text-sky-400" />
                 )}
                 <span>{t("home.loadMoreStories")}</span>
               </Button>
@@ -391,17 +417,17 @@ function HomeComponent() {
     }
 
     return (
-      <div className="text-center py-16 px-4 rounded-2xl bg-neutral-900/30 border border-neutral-800/80 space-y-4 max-w-md mx-auto">
-        <div className="size-12 rounded-full bg-sky-500/10 text-sky-400 flex items-center justify-center mx-auto">
+      <div className="text-center py-16 px-4 rounded-2xl bg-card/50 border border-border space-y-4 max-w-md mx-auto">
+        <div className="size-12 rounded-full bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center mx-auto">
           <Sparkles className="size-6" />
         </div>
         <div className="space-y-1">
-          <h3 className="text-lg font-bold text-white">
+          <h3 className="text-lg font-bold text-foreground">
             {languageScope === "pair"
               ? t("home.emptyTitlePair", { target: targetLanguage.name })
               : t("home.emptyTitleGeneric")}
           </h3>
-          <p className="text-xs text-neutral-400">
+          <p className="text-xs text-muted-foreground">
             {searchParam ||
             selectedLevel !== "all" ||
             selectedCategory !== "all"
@@ -414,33 +440,33 @@ function HomeComponent() {
             <Button
               variant="outline"
               onClick={() => handleToggleScope("all")}
-              className="border-neutral-700 text-neutral-300 hover:bg-neutral-800 text-xs"
+              className="text-xs cursor-pointer"
             >
               {t("home.emptyActionAll")}
             </Button>
           )}
-          <GenerateStoryDialog
-            trigger={
-              <Button className="bg-sky-500 hover:bg-sky-600 text-white gap-2 font-semibold text-xs">
-                <Sparkles className="size-4" />
-                {t("home.emptyActionGenerate", { target: targetLanguage.name })}
-              </Button>
-            }
-          />
+          <Button
+            type="button"
+            onClick={openGenerateStory}
+            className="bg-sky-500 hover:bg-sky-600 text-white gap-2 font-semibold text-xs cursor-pointer"
+          >
+            <Sparkles className="size-4" />
+            {t("home.emptyActionGenerate", { target: targetLanguage.name })}
+          </Button>
         </div>
       </div>
     );
   };
 
   return (
-    <div className="min-h-screen bg-neutral-950 text-neutral-100">
+    <div className="min-h-screen bg-background text-foreground">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
         {/* Hero & Progress Summary Banner */}
-        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-sky-950/40 via-neutral-900 to-neutral-950 border border-neutral-800/80 p-6 sm:p-8">
+        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-sky-500/10 via-card to-card border border-border p-6 sm:p-8">
           <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div className="space-y-3.5 max-w-xl">
               {/* Active Language Badge & Switcher */}
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-sky-500/10 border border-sky-500/20 text-sky-400 text-xs font-semibold">
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-sky-500/10 border border-sky-500/20 text-sky-600 dark:text-sky-400 text-xs font-semibold">
                 <Sparkles className="size-3.5" />
                 <span>
                   {t("home.learningBadge", {
@@ -452,77 +478,75 @@ function HomeComponent() {
                 </span>
                 <button
                   type="button"
-                  onClick={() => setIsLangModalOpen(true)}
-                  className="ml-1 text-xs underline text-sky-300 hover:text-white font-medium"
+                  onClick={openLanguagePair}
+                  className="ml-1 text-xs underline text-sky-600 dark:text-sky-300 hover:text-foreground font-medium cursor-pointer"
                 >
                   {t("home.changeLanguage")}
                 </button>
               </div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+              <h1 className="text-2xl sm:text-3xl font-extrabold text-foreground tracking-tight">
                 {t("home.heroTitle", { target: targetLanguage.name })}
               </h1>
-              <p className="text-sm text-neutral-400 leading-relaxed">
+              <p className="text-sm text-muted-foreground leading-relaxed">
                 {t("home.heroSubtitle", { origin: originLanguage.name })}
               </p>
 
               <div className="pt-1 flex flex-wrap items-center gap-2.5">
-                <LearningJourneyModal
-                  trigger={
-                    <Button className="bg-emerald-500 hover:bg-emerald-600 text-white gap-2 font-semibold text-xs shadow-md shadow-emerald-500/20 cursor-pointer">
-                      <Compass className="size-4" />
-                      <span>{t("header.newJourney")}</span>
-                    </Button>
-                  }
-                />
-                <GenerateStoryDialog
-                  trigger={
-                    <Button
-                      variant="outline"
-                      className="border-sky-500/40 bg-sky-500/10 hover:bg-sky-500/20 text-sky-300 gap-2 font-semibold text-xs cursor-pointer"
-                    >
-                      <Sparkles className="size-4" />
-                      <span>{t("generator.triggerBtn")}</span>
-                    </Button>
-                  }
-                />
+                <Button
+                  type="button"
+                  onClick={openLearningJourney}
+                  className="bg-emerald-500 hover:bg-emerald-600 text-white gap-2 font-semibold text-xs shadow-md shadow-emerald-500/20 cursor-pointer"
+                >
+                  <Compass className="size-4" />
+                  <span>{t("header.newJourney")}</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={openGenerateStory}
+                  className="border-sky-500/40 bg-sky-500/10 hover:bg-sky-500/20 text-sky-600 dark:text-sky-300 gap-2 font-semibold text-xs cursor-pointer"
+                >
+                  <Sparkles className="size-4" />
+                  <span>{t("generator.triggerBtn")}</span>
+                </Button>
               </div>
             </div>
 
             {/* Stat widgets */}
             {progress && (
-              <div className="grid grid-cols-3 gap-2.5 sm:gap-4 bg-neutral-950/70 border border-neutral-800/90 p-4 rounded-2xl shrink-0">
+              <div className="grid grid-cols-3 gap-2.5 sm:gap-4 bg-background/70 border border-border p-4 rounded-2xl shrink-0">
                 <div className="text-center px-2">
-                  <div className="flex items-center justify-center gap-1 text-sky-400 mb-1">
+                  <div className="flex items-center justify-center gap-1 text-sky-600 dark:text-sky-400 mb-1">
                     <BookOpen className="size-4" />
                   </div>
-                  <span className="text-xl sm:text-2xl font-black text-white block">
+                  <span className="text-xl sm:text-2xl font-black text-foreground block">
                     {progress.total_stories_read}
                   </span>
-                  <span className="text-xs text-neutral-400 font-medium">
+                  <span className="text-xs text-muted-foreground font-medium">
                     {t("home.storiesRead")}
                   </span>
                 </div>
-                <div className="text-center px-2 border-x border-neutral-800">
-                  <div className="flex items-center justify-center gap-1 text-amber-400 mb-1">
+                <div className="text-center px-2 border-x border-border">
+                  <div className="flex items-center justify-center gap-1 text-amber-600 dark:text-amber-400 mb-1">
                     <Layers className="size-4" />
                   </div>
-                  <span className="text-xl sm:text-2xl font-black text-white block">
+                  <span className="text-xl sm:text-2xl font-black text-foreground block">
                     {progress.total_words_learned}
                   </span>
-                  <span className="text-xs text-neutral-400 font-medium">
+                  <span className="text-xs text-muted-foreground font-medium">
                     {t("home.wordsSaved")}
                   </span>
                 </div>
                 <div className="text-center px-2">
-                  <div className="flex items-center justify-center gap-1 text-orange-400 mb-1">
-                    <Flame className="size-4 fill-orange-400" />
+                  <div className="flex items-center justify-center gap-1 text-orange-600 dark:text-orange-400 mb-1">
+                    <Flame className="size-4 fill-orange-500 dark:fill-orange-400" />
                   </div>
-                  <span className="text-xl sm:text-2xl font-black text-white block">
+                  <span className="text-xl sm:text-2xl font-black text-foreground block">
                     {t("home.streakCount", {
                       days: progress.current_streak_days,
                     })}
                   </span>
-                  <span className="text-xs text-neutral-400 font-medium">
+                  <span className="text-xs text-muted-foreground font-medium">
                     {t("home.dailyStreak")}
                   </span>
                 </div>
@@ -542,14 +566,14 @@ function HomeComponent() {
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 min-w-0">
               {/* Language Scope Switcher */}
-              <div className="flex items-center bg-neutral-900 p-1 rounded-xl border border-neutral-800 text-xs shrink-0">
+              <div className="flex items-center bg-card p-1 rounded-xl border border-border text-xs shrink-0">
                 <button
                   type="button"
                   onClick={() => handleToggleScope("pair")}
                   className={`flex-1 sm:flex-initial px-3.5 py-1.5 rounded-lg font-semibold transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
                     languageScope === "pair"
                       ? "bg-sky-500 text-white shadow-sm"
-                      : "text-neutral-400 hover:text-neutral-200"
+                      : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   <span>{getLanguageFlag(targetLanguage.code)}</span>
@@ -565,7 +589,7 @@ function HomeComponent() {
                   className={`flex-1 sm:flex-initial px-3.5 py-1.5 rounded-lg font-semibold transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
                     languageScope === "all"
                       ? "bg-sky-500 text-white shadow-sm"
-                      : "text-neutral-400 hover:text-neutral-200"
+                      : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   <Globe className="size-3.5" />
@@ -583,8 +607,8 @@ function HomeComponent() {
                       onClick={() => handleSelectLevel(lvl)}
                       className={`px-3.5 py-1.5 text-xs font-bold rounded-xl transition-all border shrink-0 whitespace-nowrap cursor-pointer ${
                         selectedLevel === lvl
-                          ? "bg-neutral-800 border-neutral-700 text-white shadow-sm"
-                          : "bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-neutral-200 hover:border-neutral-700"
+                          ? "bg-muted border-border text-foreground shadow-sm"
+                          : "bg-card border-border text-muted-foreground hover:text-foreground"
                       }`}
                     >
                       {lvl === "all" ? t("home.allLevels") : lvl}
@@ -596,7 +620,7 @@ function HomeComponent() {
 
             {/* Search Bar with Clear Button */}
             <div className="relative w-full lg:w-64 shrink-0">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-neutral-500 pointer-events-none" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
               <Input
                 type="text"
                 placeholder={
@@ -608,14 +632,14 @@ function HomeComponent() {
                 }
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
-                className="pl-9 pr-8 h-9 text-xs bg-neutral-900 border-neutral-800 text-neutral-200 placeholder:text-neutral-500 rounded-xl"
+                className="pl-9 pr-8 h-9 text-xs bg-card border-border rounded-xl"
               />
               {searchInput && (
                 <button
                   type="button"
                   onClick={handleClearSearch}
                   aria-label="Clear search"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-white p-0.5 cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-0.5 cursor-pointer"
                 >
                   <X className="size-3.5" />
                 </button>
@@ -635,11 +659,6 @@ function HomeComponent() {
 
         {/* Stories Grid */}
         {renderStoriesContent()}
-
-        <LanguagePairModal
-          open={isLangModalOpen}
-          onOpenChange={setIsLangModalOpen}
-        />
       </div>
     </div>
   );

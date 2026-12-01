@@ -182,6 +182,8 @@ export interface TranslationDictionary {
     caughtUpReviewDone: string;
     caughtUpTitle: string;
     clickToFlip: string;
+    confirmDeleteDescription: string;
+    confirmDeleteTitle: string;
     dailyReview: string;
     dueReviewTab: string;
     easy: string;
@@ -437,6 +439,7 @@ export interface TranslationDictionary {
     pinnedBadge: string;
     purposeLabel: string;
     purposePlaceholder: string;
+    retryCheckpoint: string;
     saveAllFlashcards: string;
     searchPlaceholder: string;
     skipAndContinue: string;

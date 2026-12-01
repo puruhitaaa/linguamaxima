@@ -49,5 +49,7 @@ async def test_health_check_serverless_fields(client):
     res = await client.get("/health")
     assert res.status_code == 200
     data = res.json()
-    assert "is_serverless" in data
-    assert "storage_backend" in data
+    assert data["status"] == "healthy"
+    assert data["database"] == "connected"
+    assert "is_serverless" not in data
+    assert "storage_backend" not in data

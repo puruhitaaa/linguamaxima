@@ -180,6 +180,15 @@ export interface QuizSubmissionResult {
   results: QuestionResult[];
 }
 
+export interface FlashcardSnapshotMeta {
+  part_of_speech?: string | null;
+  gender?: string | null;
+  phonetic?: string | null;
+  example_sentence?: string | null;
+  example_translation?: string | null;
+  pronunciation_url?: string | null;
+}
+
 export interface Flashcard {
   id: number;
   vocabulary_id?: number | null;
@@ -188,6 +197,11 @@ export interface Flashcard {
   word?: WordItem | null;
   journey_vocabulary_id?: number | null;
   journey_vocabulary?: JourneyVocabularyItem | null;
+  snapshot_word?: string | null;
+  snapshot_translation?: string | null;
+  snapshot_meta?: FlashcardSnapshotMeta | null;
+  origin_language_code?: string | null;
+  target_language_code?: string | null;
   ease_factor: number;
   interval_days: number;
   repetitions: number;

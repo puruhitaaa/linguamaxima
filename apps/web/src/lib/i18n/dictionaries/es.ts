@@ -205,6 +205,9 @@ export const es: TranslationDictionary = {
       "Has repasado todas las tarjetas pendientes de hoy. ¡Excelente trabajo!",
     caughtUpTitle: "¡Todo al Día!",
     clickToFlip: "Clic o Espacio para voltear",
+    confirmDeleteDescription:
+      "¿Estás seguro de que quieres eliminar esta tarjeta de tu mazo? Esta acción no se puede deshacer.",
+    confirmDeleteTitle: "¿Eliminar tarjeta?",
     dailyReview: "Repaso Diario",
     dueReviewTab: "Pendientes ({count})",
     easy: "Fácil",
@@ -503,6 +506,7 @@ export const es: TranslationDictionary = {
     purposeLabel: "¿Cuál es el propósito de tu aprendizaje?",
     purposePlaceholder:
       "ej. Ausbildung, FSJ, estudios universitarios, entrevista...",
+    retryCheckpoint: "Reintentar evaluación",
     saveAllFlashcards: "Guardar todo en tarjetas",
     searchPlaceholder: "Buscar metas, sectores o palabras...",
     skipAndContinue: "Omitir y elegir MCER",

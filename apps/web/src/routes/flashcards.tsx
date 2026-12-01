@@ -1,7 +1,17 @@
-import { Button } from "@linguamaxima/ui/components/button";
+import { Button, buttonVariants } from "@linguamaxima/ui/components/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@linguamaxima/ui/components/dialog";
 import { Input } from "@linguamaxima/ui/components/input";
 import { Progress } from "@linguamaxima/ui/components/progress";
+import { Skeleton } from "@linguamaxima/ui/components/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@linguamaxima/ui/components/tabs";
+import { cn } from "@linguamaxima/ui/lib/utils";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import {
   BookOpen,
@@ -22,6 +32,10 @@ import { z } from "zod";
 
 import { FlashcardCard } from "../components/flashcard-card";
 import { playPronunciationAudio } from "../lib/audio";
+import {
+  getFlashcardDisplayData,
+  getGenderBadge,
+} from "../lib/flashcard-utils";
 import { useTranslation } from "../lib/i18n";
 import { useLanguagePair } from "../lib/language-context";
 import {
@@ -56,6 +70,16 @@ const flashcardsSearchSchema = z.object({
 
 export const Route = createFileRoute("/flashcards")({
   component: FlashcardsComponent,
+  head: () => ({
+    meta: [
+      { title: "Flashcards — LinguaMaxima" },
+      {
+        name: "description",
+        content:
+          "Review your spaced-repetition vocabulary flashcards and track mastery across languages.",
+      },
+    ],
+  }),
   validateSearch: (search: Record<string, unknown>) => {
     const parsed = flashcardsSearchSchema.safeParse(search);
     return parsed.success ? parsed.data : {};
@@ -72,89 +96,6 @@ function getMasteryTier(fc: Flashcard): "learning" | "reviewing" | "mastered" {
     return "reviewing";
   }
   return "learning";
-}
-
-function getGenderBadge(gender?: string | null) {
-  if (!gender) {
-    return null;
-  }
-  const g = gender.toLowerCase().trim();
-  if (["der", "el", "le", "masculine", "m", "masc"].includes(g)) {
-    return {
-      label: gender,
-      className: "bg-sky-500/15 text-sky-400 border-sky-500/30",
-    };
-  }
-  if (["die", "la", "feminine", "f", "fem"].includes(g)) {
-    return {
-      label: gender,
-      className: "bg-rose-500/15 text-rose-400 border-rose-500/30",
-    };
-  }
-  if (["das", "lo", "neuter", "n", "neut"].includes(g)) {
-    return {
-      label: gender,
-      className: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
-    };
-  }
-  return {
-    label: gender,
-    className: "bg-neutral-800 text-neutral-300 border-neutral-700",
-  };
-}
-
-function getFlashcardVocab(fc: Flashcard) {
-  if (fc.vocabulary) {
-    return {
-      example_sentence: fc.vocabulary.example_sentence,
-      example_translation: fc.vocabulary.example_translation,
-      gender: fc.vocabulary.gender,
-      part_of_speech: fc.vocabulary.part_of_speech,
-      pronunciation_url: fc.vocabulary.pronunciation_url,
-      story_id: fc.vocabulary.story_id,
-      story_language_code: fc.vocabulary.story_language_code,
-      translation: fc.vocabulary.translation,
-      word: fc.vocabulary.word,
-    };
-  }
-  if (fc.word) {
-    return {
-      example_sentence: fc.word.example_sentence || undefined,
-      example_translation: fc.word.example_translation || undefined,
-      gender: fc.word.gender as "der" | "die" | "das" | null,
-      part_of_speech: fc.word.part_of_speech,
-      pronunciation_url: fc.word.audio_url || undefined,
-      story_id: undefined,
-      story_language_code: undefined,
-      translation: fc.word.translation,
-      word: fc.word.lemma,
-    };
-  }
-  if (fc.journey_vocabulary) {
-    return {
-      example_sentence: fc.journey_vocabulary.example_sentence || undefined,
-      example_translation:
-        fc.journey_vocabulary.example_translation || undefined,
-      gender:
-        (fc.journey_vocabulary.gender as "der" | "die" | "das" | null) ?? null,
-      part_of_speech: fc.journey_vocabulary.part_of_speech || undefined,
-      pronunciation_url: fc.journey_vocabulary.pronunciation_url || undefined,
-      story_id: undefined,
-      translation: fc.journey_vocabulary.translation,
-      word: fc.journey_vocabulary.word,
-    };
-  }
-  return {
-    example_sentence: undefined,
-    example_translation: undefined,
-    gender: null,
-    part_of_speech: undefined,
-    pronunciation_url: undefined,
-    story_id: undefined,
-    story_language_code: undefined,
-    translation: "",
-    word: "",
-  };
 }
 
 interface ReviewTabProps {
@@ -212,9 +153,7 @@ function FlashcardsReviewTab({
   };
 
   if (isLoadingDue) {
-    return (
-      <div className="h-88 rounded-2xl bg-neutral-900/60 border border-neutral-800 animate-pulse max-w-xl mx-auto" />
-    );
+    return <Skeleton className="h-88 rounded-2xl max-w-xl mx-auto" />;
   }
 
   if (isSessionComplete) {
@@ -224,16 +163,16 @@ function FlashcardsReviewTab({
         : 100;
 
     return (
-      <div className="p-8 sm:p-12 text-center bg-neutral-900/40 border border-neutral-800 rounded-3xl space-y-6 max-w-lg mx-auto shadow-2xl">
-        <div className="size-20 rounded-full mx-auto flex items-center justify-center bg-sky-500/10 border border-sky-500/30 text-sky-400">
-          <Trophy className="size-10 text-sky-400" />
+      <div className="p-8 sm:p-12 text-center bg-card/80 border border-border rounded-3xl space-y-6 max-w-lg mx-auto shadow-xl">
+        <div className="size-20 rounded-full mx-auto flex items-center justify-center bg-sky-500/10 border border-sky-500/30 text-sky-600 dark:text-sky-400">
+          <Trophy className="size-10 text-sky-600 dark:text-sky-400" />
         </div>
 
         <div className="space-y-2">
-          <h3 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+          <h3 className="text-2xl sm:text-3xl font-extrabold text-foreground tracking-tight">
             {t("flashcards.sessionCompleted")}
           </h3>
-          <p className="text-sm text-neutral-400 max-w-sm mx-auto">
+          <p className="text-sm text-muted-foreground max-w-sm mx-auto">
             {t("flashcards.sessionSummary", {
               accuracy,
               count: sessionStats.reviewed,
@@ -242,20 +181,20 @@ function FlashcardsReviewTab({
         </div>
 
         <div className="grid grid-cols-2 gap-3 py-2">
-          <div className="p-4 rounded-2xl bg-neutral-900/80 border border-neutral-800">
-            <span className="text-xs text-neutral-400 uppercase tracking-wider font-semibold block mb-1">
+          <div className="p-4 rounded-2xl bg-muted/60 border border-border">
+            <span className="text-xs text-muted-foreground uppercase tracking-wider font-semibold block mb-1">
               {t("flashcards.cardsReviewedCount")}
             </span>
-            <span className="text-2xl font-extrabold text-white">
+            <span className="text-2xl font-extrabold text-foreground">
               {sessionStats.reviewed}
             </span>
           </div>
 
-          <div className="p-4 rounded-2xl bg-neutral-900/80 border border-neutral-800">
-            <span className="text-xs text-neutral-400 uppercase tracking-wider font-semibold block mb-1">
+          <div className="p-4 rounded-2xl bg-muted/60 border border-border">
+            <span className="text-xs text-muted-foreground uppercase tracking-wider font-semibold block mb-1">
               {t("flashcards.accuracy")}
             </span>
-            <span className="text-2xl font-extrabold text-sky-400">
+            <span className="text-2xl font-extrabold text-sky-600 dark:text-sky-400">
               {accuracy}%
             </span>
           </div>
@@ -265,16 +204,20 @@ function FlashcardsReviewTab({
           <Button
             variant="outline"
             onClick={restartSession}
-            className="w-full sm:w-auto border-neutral-700 text-neutral-300 hover:bg-neutral-800 rounded-xl gap-2 cursor-pointer"
+            className="w-full sm:w-auto rounded-xl gap-2 cursor-pointer"
           >
             <RotateCcw className="size-4" />
             <span>{t("flashcards.practiceAgain")}</span>
           </Button>
-          <Link to="/">
-            <Button className="w-full sm:w-auto bg-sky-500 hover:bg-sky-600 text-white font-semibold gap-2 rounded-xl cursor-pointer">
-              <BookOpen className="size-4" />
-              {t("flashcards.readMoreStories")}
-            </Button>
+          <Link
+            to="/"
+            className={cn(
+              buttonVariants(),
+              "w-full sm:w-auto bg-sky-500 hover:bg-sky-600 text-white font-semibold gap-2 rounded-xl"
+            )}
+          >
+            <BookOpen className="size-4" />
+            {t("flashcards.readMoreStories")}
           </Link>
         </div>
       </div>
@@ -283,15 +226,15 @@ function FlashcardsReviewTab({
 
   if (!currentCard) {
     return (
-      <div className="p-8 sm:p-12 text-center bg-neutral-900/40 border border-neutral-800 rounded-3xl space-y-5 max-w-md mx-auto">
-        <div className="size-16 rounded-full mx-auto flex items-center justify-center bg-emerald-500/10 border border-emerald-500/30 text-emerald-400">
+      <div className="p-8 sm:p-12 text-center bg-card/80 border border-border rounded-3xl space-y-5 max-w-md mx-auto">
+        <div className="size-16 rounded-full mx-auto flex items-center justify-center bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400">
           <CheckCircle2 className="size-8" />
         </div>
         <div className="space-y-2">
-          <h3 className="text-2xl font-bold text-white">
+          <h3 className="text-2xl font-bold text-foreground">
             {t("flashcards.caughtUpTitle")}
           </h3>
-          <p className="text-sm text-neutral-400">
+          <p className="text-sm text-muted-foreground">
             {activeQueue.length === 0 && !allCards?.length
               ? t("flashcards.caughtUpEmptyDeck")
               : t("flashcards.caughtUpReviewDone")}
@@ -299,17 +242,21 @@ function FlashcardsReviewTab({
         </div>
 
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
-          <Link to="/">
-            <Button className="bg-sky-500 hover:bg-sky-600 text-white font-semibold gap-2 rounded-xl cursor-pointer">
-              <BookOpen className="size-4" />
-              {t("flashcards.readMoreStories")}
-            </Button>
+          <Link
+            to="/"
+            className={cn(
+              buttonVariants(),
+              "bg-sky-500 hover:bg-sky-600 text-white font-semibold gap-2 rounded-xl"
+            )}
+          >
+            <BookOpen className="size-4" />
+            {t("flashcards.readMoreStories")}
           </Link>
           {allCards && allCards.length > 0 && (
             <Button
               variant="outline"
               onClick={onBrowseDeck}
-              className="border-neutral-700 text-neutral-300 hover:bg-neutral-800 rounded-xl cursor-pointer"
+              className="rounded-xl cursor-pointer"
             >
               {t("flashcards.browseDeck")}
             </Button>
@@ -326,19 +273,19 @@ function FlashcardsReviewTab({
   return (
     <div className="space-y-6">
       <div className="max-w-xl mx-auto space-y-2 px-1">
-        <div className="flex items-center justify-between text-xs text-neutral-400">
-          <span className="font-semibold uppercase tracking-wider text-sky-400 flex items-center gap-1.5">
+        <div className="flex items-center justify-between text-xs text-muted-foreground">
+          <span className="font-semibold uppercase tracking-wider text-sky-600 dark:text-sky-400 flex items-center gap-1.5">
             <Sparkles className="size-3.5" />
             {t("flashcards.dailyReview")}
           </span>
-          <span className="font-mono text-neutral-300">
+          <span className="font-mono text-foreground/80">
             {t("flashcards.cardOf", {
               current: currentIdx + 1,
               total: activeQueue.length,
             })}
           </span>
         </div>
-        <Progress value={progressPercent} className="h-1.5 bg-neutral-800/80" />
+        <Progress value={progressPercent} className="h-1.5" />
       </div>
 
       <FlashcardCard
@@ -435,10 +382,7 @@ function FlashcardsDeckTab({
     return (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {Array.from({ length: 6 }).map((_, i) => (
-          <div
-            key={i}
-            className="h-36 rounded-2xl bg-neutral-900 border border-neutral-800 animate-pulse"
-          />
+          <Skeleton key={i} className="h-36 rounded-2xl" />
         ))}
       </div>
     );
@@ -455,8 +399,8 @@ function FlashcardsDeckTab({
             onClick={() => onFilterChange("all")}
             className={`text-xs font-semibold rounded-xl h-8 px-3 cursor-pointer ${
               masteryFilter === "all"
-                ? "bg-sky-500 hover:bg-sky-600 text-white"
-                : "border-neutral-800 text-neutral-300 hover:bg-neutral-800"
+                ? "bg-sky-500 hover:bg-sky-600 text-white border-transparent"
+                : ""
             }`}
           >
             {t("flashcards.filterAll")}
@@ -468,8 +412,8 @@ function FlashcardsDeckTab({
             onClick={() => onFilterChange("learning")}
             className={`text-xs font-semibold rounded-xl h-8 px-3 cursor-pointer ${
               masteryFilter === "learning"
-                ? "bg-amber-500 hover:bg-amber-600 text-white"
-                : "border-neutral-800 text-neutral-300 hover:bg-neutral-800"
+                ? "bg-amber-500 hover:bg-amber-600 text-white border-transparent"
+                : ""
             }`}
           >
             {t("flashcards.masteryLearning")}
@@ -481,8 +425,8 @@ function FlashcardsDeckTab({
             onClick={() => onFilterChange("reviewing")}
             className={`text-xs font-semibold rounded-xl h-8 px-3 cursor-pointer ${
               masteryFilter === "reviewing"
-                ? "bg-sky-500 hover:bg-sky-600 text-white"
-                : "border-neutral-800 text-neutral-300 hover:bg-neutral-800"
+                ? "bg-sky-500 hover:bg-sky-600 text-white border-transparent"
+                : ""
             }`}
           >
             {t("flashcards.masteryReviewing")}
@@ -494,8 +438,8 @@ function FlashcardsDeckTab({
             onClick={() => onFilterChange("mastered")}
             className={`text-xs font-semibold rounded-xl h-8 px-3 cursor-pointer ${
               masteryFilter === "mastered"
-                ? "bg-emerald-500 hover:bg-emerald-600 text-white"
-                : "border-neutral-800 text-neutral-300 hover:bg-neutral-800"
+                ? "bg-emerald-500 hover:bg-emerald-600 text-white border-transparent"
+                : ""
             }`}
           >
             {t("flashcards.masteryMastered")}
@@ -503,19 +447,19 @@ function FlashcardsDeckTab({
         </div>
 
         <div className="relative w-full sm:w-64">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-neutral-500" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
           <Input
             type="text"
             placeholder={t("flashcards.searchPlaceholder")}
             value={searchInput}
             onChange={(e) => onSearchChange(e.target.value)}
-            className="pl-9 pr-8 h-9 text-xs bg-neutral-900 border-neutral-800 text-neutral-200 placeholder:text-neutral-500 rounded-xl"
+            className="pl-9 pr-8 h-9 text-xs bg-card border-border rounded-xl"
           />
           {searchInput && (
             <button
               type="button"
               onClick={() => onSearchChange("")}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-500 hover:text-neutral-300 cursor-pointer"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
               aria-label="Clear search"
             >
               <X className="size-3.5" />
@@ -528,18 +472,19 @@ function FlashcardsDeckTab({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredCards.map((fc) => {
             const tier = getMasteryTier(fc);
-            const vocab = getFlashcardVocab(fc);
+            const vocab = getFlashcardDisplayData(fc);
             const genderBadge = getGenderBadge(vocab.gender);
+            const sourceStoryId = fc.vocabulary?.story_id;
 
             return (
               <div
                 key={fc.id}
-                className="p-5 rounded-2xl bg-neutral-900/70 border border-neutral-800 flex flex-col justify-between gap-3.5 hover:border-neutral-700 transition-all shadow-sm group"
+                className="p-5 rounded-2xl bg-card/80 border border-border flex flex-col justify-between gap-3.5 hover:border-ring/50 transition-all shadow-sm group"
               >
                 <div className="space-y-2">
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h4 className="text-base font-bold text-white tracking-tight">
+                      <h4 className="text-base font-bold text-foreground tracking-tight">
                         {vocab.word}
                       </h4>
                       {genderBadge && (
@@ -557,14 +502,14 @@ function FlashcardsDeckTab({
                         title={t("flashcards.playPronunciation")}
                         onClick={() =>
                           playWordAudio(
-                            vocab.pronunciation_url,
+                            vocab.pronunciationUrl,
                             vocab.word,
-                            vocab.story_language_code
+                            vocab.languageCode
                           )
                         }
-                        className={`size-7 p-0 rounded-full text-neutral-400 hover:text-sky-400 hover:bg-neutral-800 cursor-pointer ${
+                        className={`size-7 p-0 rounded-full text-muted-foreground hover:text-sky-600 dark:hover:text-sky-400 hover:bg-muted cursor-pointer ${
                           playingWord === vocab.word
-                            ? "text-sky-400 bg-sky-500/10 animate-pulse"
+                            ? "text-sky-600 dark:text-sky-400 bg-sky-500/10 animate-pulse"
                             : ""
                         }`}
                       >
@@ -573,9 +518,9 @@ function FlashcardsDeckTab({
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0">
-                      {vocab.part_of_speech && (
-                        <span className="text-xs uppercase tracking-wider font-semibold text-neutral-400">
-                          {vocab.part_of_speech}
+                      {vocab.partOfSpeech && (
+                        <span className="text-xs uppercase tracking-wider font-semibold text-muted-foreground">
+                          {vocab.partOfSpeech}
                         </span>
                       )}
                       <Button
@@ -586,55 +531,55 @@ function FlashcardsDeckTab({
                         aria-label={t("flashcards.removeCard")}
                         title={t("flashcards.removeCard")}
                         onClick={() => onDeleteCard(fc.id)}
-                        className="size-7 p-0 rounded-full text-neutral-500 hover:text-rose-400 hover:bg-rose-500/10 cursor-pointer"
+                        className="size-7 p-0 rounded-full text-muted-foreground hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10 cursor-pointer"
                       >
                         <Trash2 className="size-3.5" />
                       </Button>
                     </div>
                   </div>
 
-                  <p className="text-sm text-sky-400 font-semibold">
+                  <p className="text-sm text-sky-600 dark:text-sky-400 font-semibold">
                     {vocab.translation}
                   </p>
 
-                  {vocab.example_sentence && (
-                    <p className="text-xs text-neutral-400 italic line-clamp-2 pt-1 border-t border-neutral-800/60">
-                      &ldquo;{vocab.example_sentence}&rdquo;
+                  {vocab.exampleSentence && (
+                    <p className="text-xs text-muted-foreground italic line-clamp-2 pt-1 border-t border-border/60">
+                      &ldquo;{vocab.exampleSentence}&rdquo;
                     </p>
                   )}
                 </div>
 
-                <div className="flex items-center justify-between text-xs text-neutral-400 pt-2 border-t border-neutral-800/80">
+                <div className="flex items-center justify-between text-xs text-muted-foreground pt-2 border-t border-border/80">
                   <div className="flex items-center gap-2">
                     {tier === "mastered" && (
-                      <span className="px-2 py-0.5 text-xs font-semibold rounded-md bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                      <span className="px-2 py-0.5 text-xs font-semibold rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
                         {t("flashcards.masteryMastered")}
                       </span>
                     )}
                     {tier === "reviewing" && (
-                      <span className="px-2 py-0.5 text-xs font-semibold rounded-md bg-sky-500/15 text-sky-400 border border-sky-500/30">
+                      <span className="px-2 py-0.5 text-xs font-semibold rounded-md bg-sky-500/15 text-sky-600 dark:text-sky-400 border border-sky-500/30">
                         {t("flashcards.masteryReviewing")}
                       </span>
                     )}
                     {tier === "learning" && (
-                      <span className="px-2 py-0.5 text-xs font-semibold rounded-md bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                      <span className="px-2 py-0.5 text-xs font-semibold rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
                         {t("flashcards.masteryLearning")}
                       </span>
                     )}
                   </div>
 
-                  {vocab.story_id ? (
+                  {sourceStoryId ? (
                     <Link
                       to="/stories/$storyId"
-                      params={{ storyId: vocab.story_id.toString() }}
-                      className="text-xs text-neutral-400 hover:text-sky-400 flex items-center gap-1 transition-colors"
+                      params={{ storyId: sourceStoryId.toString() }}
+                      className="text-xs text-muted-foreground hover:text-sky-600 dark:hover:text-sky-400 flex items-center gap-1 transition-colors"
                       title={t("flashcards.sourceStory")}
                     >
                       <BookOpen className="size-3.5" />
                       <span>{t("flashcards.sourceStory")}</span>
                     </Link>
                   ) : (
-                    <div className="flex items-center gap-1 text-neutral-400">
+                    <div className="flex items-center gap-1 text-muted-foreground">
                       <Clock className="size-3.5" />
                       <span>
                         {t("flashcards.intervalDays", {
@@ -649,7 +594,7 @@ function FlashcardsDeckTab({
           })}
         </div>
       ) : (
-        <div className="p-12 text-center bg-neutral-900/40 rounded-3xl border border-neutral-800 text-neutral-400 space-y-3">
+        <div className="p-12 text-center bg-card/50 rounded-3xl border border-border text-muted-foreground space-y-3">
           <p className="text-sm">
             {searchParam
               ? t("flashcards.noCardsSearch")
@@ -672,6 +617,7 @@ function FlashcardsComponent() {
   const masteryFilter: MasteryFilter = searchParams.mastery ?? "all";
 
   const [searchInput, setSearchInput] = useState(searchParam);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
 
   useEffect(() => {
     setSearchInput(searchParam);
@@ -700,16 +646,19 @@ function FlashcardsComponent() {
         }
       : undefined;
 
+  const searchTerm = searchParam.trim() || undefined;
   const { data: dueCards, isLoading: isLoadingDue } =
     useDueFlashcards(scopeFilters);
-  const { data: unsearchedCards } = useAllFlashcards(scopeFilters);
+  const { data: unsearchedCards } = useAllFlashcards(scopeFilters, {
+    enabled: Boolean(searchTerm),
+  });
   const { data: allCards, isLoading: isLoadingAll } = useAllFlashcards({
     ...scopeFilters,
-    search: searchParam.trim() || undefined,
+    search: searchTerm,
   });
   const deleteFlashcard = useDeleteFlashcard();
 
-  const totalDeckCount = (unsearchedCards ?? allCards)?.length || 0;
+  const totalDeckCount = (searchTerm ? unsearchedCards : allCards)?.length || 0;
 
   const handleTabChange = (val: string) => {
     navigate({
@@ -739,29 +688,38 @@ function FlashcardsComponent() {
     });
   };
 
+  const handleConfirmDelete = () => {
+    if (confirmDeleteId === null) {
+      return;
+    }
+    deleteFlashcard.mutate(confirmDeleteId, {
+      onSettled: () => setConfirmDeleteId(null),
+    });
+  };
+
   return (
-    <div className="min-h-screen bg-neutral-950 text-neutral-100">
+    <div className="min-h-screen bg-background text-foreground">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-neutral-800 pb-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-5">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight flex items-center gap-2.5">
-              <Layers className="size-6 text-sky-400" />
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-foreground tracking-tight flex items-center gap-2.5">
+              <Layers className="size-6 text-sky-600 dark:text-sky-400" />
               {t("flashcards.title")}
             </h1>
-            <p className="text-xs sm:text-sm text-neutral-400 mt-1">
+            <p className="text-xs sm:text-sm text-muted-foreground mt-1">
               {t("flashcards.subtitle")}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="inline-flex items-center p-1 rounded-xl bg-neutral-900 border border-neutral-800 text-xs">
+            <div className="inline-flex items-center p-1 rounded-xl bg-card border border-border text-xs">
               <button
                 type="button"
                 onClick={() => handleScopeChange("pair")}
                 className={`px-3 py-1.5 rounded-lg font-semibold transition-colors flex items-center gap-1.5 cursor-pointer ${
                   scope === "pair"
                     ? "bg-sky-500 text-white shadow-sm"
-                    : "text-neutral-400 hover:text-neutral-200"
+                    : "text-muted-foreground hover:text-foreground"
                 }`}
               >
                 <span>{getLanguageFlag(targetLanguage.code)}</span>
@@ -775,7 +733,7 @@ function FlashcardsComponent() {
                 className={`px-3 py-1.5 rounded-lg font-semibold transition-colors flex items-center gap-1.5 cursor-pointer ${
                   scope === "all"
                     ? "bg-sky-500 text-white shadow-sm"
-                    : "text-neutral-400 hover:text-neutral-200"
+                    : "text-muted-foreground hover:text-foreground"
                 }`}
               >
                 <Globe className="size-3.5" />
@@ -784,7 +742,7 @@ function FlashcardsComponent() {
             </div>
 
             <Tabs value={activeTab} onValueChange={handleTabChange}>
-              <TabsList className="bg-neutral-900 border border-neutral-800 p-1 rounded-xl">
+              <TabsList className="bg-card border border-border p-1 rounded-xl">
                 <TabsTrigger
                   value="review"
                   className="text-xs font-semibold px-3.5 py-1.5 rounded-lg"
@@ -821,7 +779,7 @@ function FlashcardsComponent() {
               deleteFlashcard.isPending ? deleteFlashcard.variables : undefined
             }
             isLoading={isLoadingAll}
-            onDeleteCard={(flashcardId) => deleteFlashcard.mutate(flashcardId)}
+            onDeleteCard={(flashcardId) => setConfirmDeleteId(flashcardId)}
             searchParam={searchParam}
             searchInput={searchInput}
             onSearchChange={setSearchInput}
@@ -830,6 +788,42 @@ function FlashcardsComponent() {
           />
         )}
       </div>
+
+      <Dialog
+        open={confirmDeleteId !== null}
+        onOpenChange={(open) => {
+          if (!open && !deleteFlashcard.isPending) {
+            setConfirmDeleteId(null);
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("flashcards.confirmDeleteTitle")}</DialogTitle>
+            <DialogDescription>
+              {t("flashcards.confirmDeleteDescription")}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={deleteFlashcard.isPending}
+              onClick={() => setConfirmDeleteId(null)}
+            >
+              {t("common.cancel")}
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={deleteFlashcard.isPending}
+              onClick={handleConfirmDelete}
+            >
+              {t("common.delete")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

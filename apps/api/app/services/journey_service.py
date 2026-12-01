@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import logging
 from datetime import UTC, datetime
 
@@ -12,7 +13,7 @@ from app.models import (
     JourneyStepType,
     LearningJourney,
 )
-from app.repositories import flashcard_repo, language_repo
+from app.repositories import language_repo
 from app.repositories.journey_repo import journey_repo
 from app.schemas import (
     CheckpointQuestionItem,
@@ -40,6 +41,9 @@ from app.services.ai_service import ai_service
 from app.services.tts_service import tts_service
 
 logger = logging.getLogger("linguamaxima.journeys")
+
+
+_STEP_PREPARE_LOCKS: dict[tuple[int, int], asyncio.Lock] = {}
 
 
 class JourneyService:
@@ -88,7 +92,11 @@ class JourneyService:
                 correct = str(q.get("correct_answer", ""))
                 wrongs = [str(w) for w in (q.get("wrong_answers") or [])]
                 options = [correct] + wrongs
-                options.sort(key=lambda opt: hash(f"{q_id}:{opt}"))
+                options.sort(
+                    key=lambda opt: hashlib.sha256(
+                        f"{q_id}:{opt}".encode()
+                    ).hexdigest()
+                )
                 checkpoint_items.append(
                     CheckpointQuestionItem(
                         id=q_id,
@@ -150,8 +158,10 @@ class JourneyService:
             "next_step_title": next_step.title if next_step else None,
         }
 
-    def _format_list_item(self, journey: LearningJourney) -> JourneyListItemResponse:
-        metrics = self._compute_journey_metrics(journey)
+    def _format_list_item(
+        self, journey: LearningJourney, metrics: dict | None = None
+    ) -> JourneyListItemResponse:
+        resolved_metrics = metrics or self._compute_journey_metrics(journey)
         return JourneyListItemResponse(
             id=journey.id,
             title=journey.title,
@@ -162,13 +172,13 @@ class JourneyService:
             language_pair=journey.language_pair,
             status=journey.status,
             is_pinned=journey.is_pinned,
-            total_steps=metrics["total_steps"],
-            completed_steps=metrics["completed_steps"],
-            progress_percentage=metrics["progress_percentage"],
-            total_vocab_count=metrics["total_vocab_count"],
-            mastered_vocab_count=metrics["mastered_vocab_count"],
-            next_step_id=metrics["next_step_id"],
-            next_step_title=metrics["next_step_title"],
+            total_steps=resolved_metrics["total_steps"],
+            completed_steps=resolved_metrics["completed_steps"],
+            progress_percentage=resolved_metrics["progress_percentage"],
+            total_vocab_count=resolved_metrics["total_vocab_count"],
+            mastered_vocab_count=resolved_metrics["mastered_vocab_count"],
+            next_step_id=resolved_metrics["next_step_id"],
+            next_step_title=resolved_metrics["next_step_title"],
             last_accessed_at=journey.last_accessed_at,
             created_at=journey.created_at,
         )
@@ -328,8 +338,10 @@ class JourneyService:
         status: JourneyStatus | None = None,
         is_pinned: bool | None = None,
         sort_by: str = "recent",
-    ) -> list[JourneyListItemResponse]:
-        journeys = await journey_repo.list_journeys(
+        page: int = 1,
+        limit: int = 50,
+    ) -> tuple[list[JourneyListItemResponse], int]:
+        journeys, total, metrics_map = await journey_repo.list_journeys(
             session=session,
             search=search,
             target_language_code=target_language_code,
@@ -338,8 +350,10 @@ class JourneyService:
             status=status,
             is_pinned=is_pinned,
             sort_by=sort_by,
+            page=page,
+            limit=limit,
         )
-        return [self._format_list_item(j) for j in journeys]
+        return [self._format_list_item(j, metrics_map.get(j.id)) for j in journeys], total
 
     async def get_journey_detail(
         self, session: AsyncSession, journey_id: int
@@ -353,17 +367,18 @@ class JourneyService:
     async def activate_journey(
         self, session: AsyncSession, journey_id: int
     ) -> JourneyListItemResponse:
-        journey = await journey_repo.get_journey_by_id(session, journey_id)
+        journey = await journey_repo.get_journey_header(session, journey_id)
         if not journey:
             raise HTTPException(status_code=404, detail="Learning journey not found")
         await journey_repo.mark_accessed(session, journey)
-        refreshed = await journey_repo.get_journey_by_id(session, journey_id)
-        return self._format_list_item(refreshed)
+        refreshed = await journey_repo.get_journey_header(session, journey_id)
+        metrics_map = await journey_repo.get_journey_metrics_map(session, [journey_id])
+        return self._format_list_item(refreshed, metrics_map.get(journey_id))
 
     async def toggle_pin(
         self, session: AsyncSession, journey_id: int
     ) -> bool:
-        journey = await journey_repo.get_journey_by_id(session, journey_id)
+        journey = await journey_repo.get_journey_header(session, journey_id)
         if not journey:
             raise HTTPException(status_code=404, detail="Learning journey not found")
         return await journey_repo.toggle_pin(session, journey)
@@ -371,7 +386,7 @@ class JourneyService:
     async def delete_journey(
         self, session: AsyncSession, journey_id: int
     ) -> None:
-        journey = await journey_repo.get_journey_by_id(session, journey_id)
+        journey = await journey_repo.get_journey_header(session, journey_id)
         if not journey:
             raise HTTPException(status_code=404, detail="Learning journey not found")
         await journey_repo.delete_journey(session, journey)
@@ -379,7 +394,7 @@ class JourneyService:
     async def prepare_step(
         self, session: AsyncSession, journey_id: int, step_id: int
     ) -> JourneyStepPrepareResponse:
-        journey = await journey_repo.get_journey_by_id(session, journey_id)
+        journey = await journey_repo.get_journey_header(session, journey_id)
         if not journey:
             raise HTTPException(status_code=404, detail="Learning journey not found")
 
@@ -387,49 +402,63 @@ class JourneyService:
         if not step:
             raise HTTPException(status_code=404, detail="Journey step not found")
 
-        await journey_repo.mark_accessed(session, journey)
+        lock = _STEP_PREPARE_LOCKS.setdefault((journey_id, step_id), asyncio.Lock())
+        async with lock:
+            step = await journey_repo.get_step(session, journey_id, step_id)
+            if not step:
+                raise HTTPException(status_code=404, detail="Journey step not found")
 
-        target_code = (
-            journey.language_pair.target_language.code
-            if journey.language_pair and journey.language_pair.target_language
-            else "de"
-        )
-        origin_code = (
-            journey.language_pair.origin_language.code
-            if journey.language_pair and journey.language_pair.origin_language
-            else "id"
-        )
+            await journey_repo.mark_accessed(session, journey)
 
-        newly_generated = False
-        if step.step_type == JourneyStepType.STORY_LESSON and step.story_id is None:
-            phase_words = await journey_repo.get_phase_vocab_words(session, step.phase_id)
-            story_req = StoryGenerateRequest(
-                cefr_level=journey.cefr_level,
-                category_slug="daily-life",
-                topic_hint=step.story_topic_prompt or step.title,
-                target_language_code=target_code,
-                origin_language_code=origin_code,
-                story_type=step.story_type or "dialogue",
+            target_code = (
+                journey.language_pair.target_language.code
+                if journey.language_pair and journey.language_pair.target_language
+                else "de"
             )
-            generated_story = await story_service.generate_and_save_story(
-                session=session,
-                req=story_req,
-                is_journey_story=True,
-                required_vocabulary=phase_words,
+            origin_code = (
+                journey.language_pair.origin_language.code
+                if journey.language_pair and journey.language_pair.origin_language
+                else "id"
             )
-            step.story_id = generated_story.id
-            await session.commit()
-            newly_generated = True
-        elif step.step_type == JourneyStepType.VOCAB_PACK and step.vocabularies:
-            missing_audio = [v for v in step.vocabularies if not v.pronunciation_url]
-            if missing_audio:
-                async def populate_audio(v_item):
-                    url = await tts_service.generate_audio(text=v_item.word, language=target_code)
-                    if url:
-                        v_item.pronunciation_url = url
 
-                await asyncio.gather(*[populate_audio(v) for v in missing_audio], return_exceptions=True)
+            newly_generated = False
+            if step.step_type == JourneyStepType.STORY_LESSON and step.story_id is None:
+                phase_words = await journey_repo.get_phase_vocab_words(session, step.phase_id)
+                story_req = StoryGenerateRequest(
+                    cefr_level=journey.cefr_level,
+                    category_slug="daily-life",
+                    topic_hint=step.story_topic_prompt or step.title,
+                    target_language_code=target_code,
+                    origin_language_code=origin_code,
+                    story_type=step.story_type or "dialogue",
+                )
+                generated_story = await story_service.generate_and_save_story(
+                    session=session,
+                    req=story_req,
+                    is_journey_story=True,
+                    required_vocabulary=phase_words,
+                )
+                step.story_id = generated_story.id
                 await session.commit()
+                newly_generated = True
+            elif step.step_type == JourneyStepType.VOCAB_PACK and step.vocabularies:
+                missing_audio = [v for v in step.vocabularies if not v.pronunciation_url]
+                if missing_audio:
+                    semaphore = asyncio.Semaphore(4)
+
+                    async def populate_audio(v_item):
+                        async with semaphore:
+                            url = await tts_service.generate_audio(
+                                text=v_item.word, language=target_code
+                            )
+                            if url:
+                                v_item.pronunciation_url = url
+
+                    await asyncio.gather(
+                        *[populate_audio(v) for v in missing_audio],
+                        return_exceptions=True,
+                    )
+                    await session.commit()
 
         refreshed_step = await journey_repo.get_step(session, journey_id, step_id)
         saved_ids = await journey_repo.get_saved_flashcard_vocab_ids(session, journey_id)
@@ -446,7 +475,7 @@ class JourneyService:
         step_id: int,
         req: JourneyStepCompleteRequest,
     ) -> JourneyStepCompleteResponse:
-        journey = await journey_repo.get_journey_by_id(session, journey_id)
+        journey = await journey_repo.get_journey_header(session, journey_id)
         if not journey:
             raise HTTPException(status_code=404, detail="Learning journey not found")
 
@@ -460,8 +489,9 @@ class JourneyService:
 
         if step.step_type == JourneyStepType.CHECKPOINT and step.checkpoint_questions_json:
             q_map = {str(q.get("id", "")): q for q in step.checkpoint_questions_json}
+            deduped_answers = {ans.question_id: ans for ans in req.quiz_answers}
             correct_count = 0
-            for ans in req.quiz_answers:
+            for ans in deduped_answers.values():
                 q_data = q_map.get(ans.question_id)
                 if not q_data:
                     continue
@@ -518,23 +548,17 @@ class JourneyService:
     async def save_step_vocabs_bulk(
         self, session: AsyncSession, journey_id: int, step_id: int
     ) -> JourneyBulkFlashcardResponse:
+        journey = await journey_repo.get_journey_header(session, journey_id)
+        if not journey:
+            raise HTTPException(status_code=404, detail="Learning journey not found")
+
         step = await journey_repo.get_step(session, journey_id, step_id)
         if not step:
             raise HTTPException(status_code=404, detail="Journey step not found")
 
-        saved_count = 0
-        already_saved_count = 0
-        flashcard_ids: list[int] = []
-        for vocab in step.vocabularies or []:
-            fc, created = await flashcard_repo.save_journey_vocabulary_to_flashcard(
-                session, vocab.id
-            )
-            flashcard_ids.append(fc.id)
-            if created:
-                saved_count += 1
-            else:
-                already_saved_count += 1
-
+        saved_count, already_saved_count, flashcard_ids = (
+            await journey_repo.save_step_vocabs_bulk(session, journey, step)
+        )
         return JourneyBulkFlashcardResponse(
             saved_count=saved_count,
             already_saved_count=already_saved_count,

@@ -18,7 +18,7 @@ async def test_health_check(client):
     data = res.json()
     assert data["status"] in ["healthy", "degraded"]
     assert "database" in data
-    assert "version" in data
+    assert "version" not in data
 
 @pytest.mark.asyncio
 async def test_list_stories(client):
