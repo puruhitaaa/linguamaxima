@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 
 import app.models  # noqa: F401 - Registers SQLAlchemy models on Base.metadata
 from alembic import context
-from app.core.config import settings
+from app.core.config import Settings, settings
 from app.core.database import Base
 
 config = context.config
@@ -18,7 +18,7 @@ if config.config_file_name is not None:
 target_metadata = Base.metadata
 
 def run_migrations_offline() -> None:
-    url = settings.database_url
+    url, _ = Settings.extract_asyncpg_ssl_config(settings.database_url)
     context.configure(
         url=url,
         target_metadata=target_metadata,
@@ -36,13 +36,15 @@ def do_run_migrations(connection: Connection) -> None:
         context.run_migrations()
 
 async def run_async_migrations() -> None:
+    db_url, connect_args = Settings.extract_asyncpg_ssl_config(settings.database_url)
     configuration = config.get_section(config.config_ini_section, {})
-    configuration["sqlalchemy.url"] = settings.database_url
+    configuration["sqlalchemy.url"] = db_url
 
     connectable = async_engine_from_config(
         configuration,
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        connect_args=connect_args,
     )
 
     async with connectable.connect() as connection:
