@@ -49,6 +49,7 @@ export interface TranslationDictionary {
     newJourney: string;
     progress: string;
     quickSwitcherTitle: string;
+    speak: string;
     stories: string;
     streakBadge: string;
     streakTooltip: string;
@@ -226,6 +227,7 @@ export interface TranslationDictionary {
     allFavoritesTitle: string;
     allLevels: string;
     averageQuiz: string;
+    averageSpeaking: string;
     cefrA1: string;
     cefrA2: string;
     cefrB1: string;
@@ -247,6 +249,8 @@ export interface TranslationDictionary {
     noCompletedFiltered: string;
     noFavoritesFiltered: string;
     overviewTab: string;
+    speakingSessions: string;
+    speakingTab: string;
     storiesRead: string;
     streakDaysSuffix: string;
     subtitle: string;
@@ -286,6 +290,7 @@ export interface TranslationDictionary {
     summaryLabel: string;
     tabGrammar: string;
     tabQuiz: string;
+    tabSpeak: string;
     tabStory: string;
     tabVocabulary: string;
     tapTip: string;
@@ -449,6 +454,37 @@ export interface TranslationDictionary {
     sortRecent: string;
     sortTitle: string;
     switchJourneyLabel: string;
+  };
+  speaking: {
+    adjectivesTab: string;
+    boostFlashcardsBtn: string;
+    boostedBadge: string;
+    challengeMode: string;
+    connectorsTab: string;
+    guidedMode: string;
+    guidingQuestionsLabel: string;
+    liveCaptionsToggle: string;
+    micStart: string;
+    micStop: string;
+    nounsTab: string;
+    overallScoreLabel: string;
+    performedCefrLabel: string;
+    practiceSpeakingCta: string;
+    pronunciationModeToggle: string;
+    recordAgain: string;
+    retrySamePrompt: string;
+    scoreSpeakingBtn: string;
+    startSessionBtn: string;
+    studioBadge: string;
+    studioSubtitle: string;
+    studioTitle: string;
+    topicPlaceholder: string;
+    transcriptLabel: string;
+    upgradeDiffTitle: string;
+    variantsLabel: string;
+    verbsTab: string;
+    vocabActivatedLabel: string;
+    wordBankTitle: string;
   };
 }
 

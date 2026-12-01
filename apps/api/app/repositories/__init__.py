@@ -16,6 +16,7 @@ from app.models import (
     LanguagePair,
     LearningJourney,
     Quiz,
+    SpeakingAttempt,
     Story,
     UserProgress,
     Vocabulary,
@@ -1042,9 +1043,57 @@ class ProgressRepository:
         )
         story_dates = list((await session.execute(story_dates_stmt)).scalars().all())
         review_dates = list((await session.execute(review_dates_stmt)).scalars().all())
-        streak_days = _calculate_streak_days(
-            story_dates + review_dates, tz_offset_minutes=tz_offset_minutes
+
+        speaking_dates_stmt = (
+            select(SpeakingAttempt.created_at)
+            .where(
+                SpeakingAttempt.created_at.isnot(None),
+                SpeakingAttempt.created_at >= lookback_cutoff,
+            )
+            .order_by(desc(SpeakingAttempt.created_at))
+            .limit(400)
         )
+        speaking_dates = list((await session.execute(speaking_dates_stmt)).scalars().all())
+
+        streak_days = _calculate_streak_days(
+            story_dates + review_dates + speaking_dates, tz_offset_minutes=tz_offset_minutes
+        )
+
+        # Speaking practice KPIs scoped by language pair
+        speaking_conds = []
+        if origin_language_code:
+            speaking_conds.append(
+                SpeakingAttempt.language_pair.has(
+                    LanguagePair.origin_language.has(Language.code == origin_language_code)
+                )
+            )
+        if target_language_code:
+            speaking_conds.append(
+                SpeakingAttempt.language_pair.has(
+                    LanguagePair.target_language.has(Language.code == target_language_code)
+                )
+            )
+
+        speaking_agg_stmt = select(
+            func.count(SpeakingAttempt.id),
+            func.avg(SpeakingAttempt.overall_score),
+        )
+        if speaking_conds:
+            speaking_agg_stmt = speaking_agg_stmt.where(and_(*speaking_conds))
+        speaking_row = (await session.execute(speaking_agg_stmt)).first()
+        total_speaking = int(speaking_row[0] or 0) if speaking_row else 0
+        avg_speaking = (
+            round(float(speaking_row[1]), 1)
+            if speaking_row and speaking_row[1] is not None
+            else None
+        )
+
+        latest_cefr_stmt = select(SpeakingAttempt.performed_cefr).order_by(
+            desc(SpeakingAttempt.created_at), desc(SpeakingAttempt.id)
+        ).limit(1)
+        if speaking_conds:
+            latest_cefr_stmt = latest_cefr_stmt.where(and_(*speaking_conds))
+        latest_performed_cefr = (await session.execute(latest_cefr_stmt)).scalar_one_or_none()
 
         return {
             "total_stories_read": completed_stories,
@@ -1053,6 +1102,9 @@ class ProgressRepository:
             "flashcards_due_today": due_flashcards,
             "current_streak_days": streak_days,
             "average_quiz_score": round(float(avg_score), 1),
+            "total_speaking_sessions": total_speaking,
+            "average_speaking_score": avg_speaking,
+            "latest_performed_cefr": latest_performed_cefr,
         }
 
 language_repo = LanguageRepository()

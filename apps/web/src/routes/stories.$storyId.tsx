@@ -17,6 +17,7 @@ import {
   Heart,
   HelpCircle,
   Layers,
+  Mic,
   Sparkles,
   Type,
   Volume2,
@@ -31,6 +32,7 @@ import {
   InteractiveStoryText,
 } from "../components/interactive-story-text";
 import { QuizSection } from "../components/quiz-section";
+import { SpeakingPracticePanel } from "../components/speaking/speaking-practice-panel";
 import { useStoryAudioSync } from "../hooks/use-story-audio-sync";
 import { api } from "../lib/api";
 import { playPronunciationAudio } from "../lib/audio";
@@ -50,7 +52,7 @@ import type {
   VocabularyItem,
 } from "../types/api";
 
-const STORY_TABS = ["story", "vocabulary", "grammar", "quiz"] as const;
+const STORY_TABS = ["story", "vocabulary", "grammar", "quiz", "speak"] as const;
 
 const storyDetailSearchSchema = z.object({
   journeyId: z.coerce.number().int().positive().optional(),
@@ -389,7 +391,7 @@ function StoryReadingComponent() {
     navigate({
       search: (prev) => ({
         ...prev,
-        tab: tab as "story" | "vocabulary" | "grammar" | "quiz",
+        tab: tab as "story" | "vocabulary" | "grammar" | "quiz" | "speak",
       }),
     });
   };
@@ -515,6 +517,13 @@ function StoryReadingComponent() {
                     {t("story.tabQuiz", { count: story.quizzes.length })}
                   </span>
                 </TabsTrigger>
+                <TabsTrigger
+                  value="speak"
+                  className="gap-2 text-xs font-semibold px-3.5 sm:px-4 py-2 rounded-xl shrink-0 whitespace-nowrap cursor-pointer"
+                >
+                  <Mic className="size-4 shrink-0" />
+                  <span>{t("story.tabSpeak")}</span>
+                </TabsTrigger>
               </TabsList>
             </div>
 
@@ -547,9 +556,7 @@ function StoryReadingComponent() {
               contentTranslated={story.content_translated}
               vocabulary={story.vocabulary}
               originLanguageName={story.language_pair?.origin_language.name}
-              targetLanguageCode={
-                story.language_pair?.target_language.code || "de"
-              }
+              targetLanguageCode={getStoryTargetLanguageCode(story)}
               showTranslation={showParallelTranslation}
               activeParagraphIndex={activeParagraphIndex}
               activeWordIndex={activeWordIndex}
@@ -608,6 +615,9 @@ function StoryReadingComponent() {
               quizzes={story.quizzes}
             />
           </TabsContent>
+
+          {/* TAB 5: SPEAKING PRACTICE */}
+          <StorySpeakTab story={story} />
         </Tabs>
       </div>
     </div>
@@ -916,3 +926,22 @@ const StoryGrammarTab = memo(
   }
 );
 StoryGrammarTab.displayName = "StoryGrammarTab";
+
+function getStoryTargetLanguageCode(story: StoryDetail): string {
+  return story.language_pair?.target_language.code || "de";
+}
+
+const StorySpeakTab = memo(({ story }: { story: StoryDetail }) => (
+  <TabsContent value="speak" className="outline-none">
+    <SpeakingPracticePanel
+      prepareRequest={{
+        cefr_level: story.cefr_level,
+        origin_language_code: story.language_pair?.origin_language.code ?? "id",
+        source_type: "story",
+        story_id: story.id,
+        target_language_code: story.language_pair?.target_language.code ?? "de",
+      }}
+    />
+  </TabsContent>
+));
+StorySpeakTab.displayName = "StorySpeakTab";

@@ -3,7 +3,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from app.models import CEFRLevel, JourneyStatus, JourneyStepType, ProficiencyFramework
+from app.models import CEFRLevel, JourneyStatus, JourneyStepType, ProficiencyFramework, SpeakingSourceType
 
 LanguageCode = Annotated[
     str,
@@ -182,6 +182,9 @@ class ProgressSummaryResponse(BaseModel):
     flashcards_due_today: int
     current_streak_days: int
     average_quiz_score: float
+    total_speaking_sessions: int = 0
+    average_speaking_score: float | None = None
+    latest_performed_cefr: str | None = None
 
 class FavoriteToggleResponse(BaseModel):
     story_id: int
@@ -555,3 +558,225 @@ class GeneratedJourneyCurriculum(BaseModel):
     sector_tag: str | None = None
     summary: str
     phases: list[GeneratedJourneyPhase] = Field(default_factory=list)
+
+
+# ----------------- Speaking Practice & Scoring -----------------
+class WordBankItem(BaseModel):
+    word: str
+    translation: str
+    part_of_speech: str
+    gender: str | None = None
+    phonetic: str | None = None
+    variants: list[str] = Field(default_factory=list)
+    variant_hint: str | None = None
+    example_sentence: str | None = None
+    example_translation: str | None = None
+    flashcard_id: int | None = None
+
+
+class SpeakingWordBank(BaseModel):
+    verbs: list[WordBankItem] = Field(default_factory=list)
+    nouns: list[WordBankItem] = Field(default_factory=list)
+    adjectives: list[WordBankItem] = Field(default_factory=list)
+    connectors: list[WordBankItem] = Field(default_factory=list)
+
+
+class GeneratedSpeakingPromptBundle(BaseModel):
+    title: str
+    title_translated: str
+    scenario_prompt: str
+    scenario_prompt_translated: str
+    guiding_questions: list[str] = Field(default_factory=list)
+    target_duration_seconds: int = 60
+    word_bank: SpeakingWordBank
+
+
+class SpeakingPromptPrepareRequest(BaseModel):
+    source_type: SpeakingSourceType = SpeakingSourceType.TOPIC
+    origin_language_code: LanguageCode = "id"
+    target_language_code: LanguageCode = "de"
+    cefr_level: CEFRLevel = CEFRLevel.B1
+    topic_hint: str | None = Field(default=None, max_length=250)
+    category_slug: str | None = Field(default=None, max_length=100, pattern=r"^[a-z0-9-]+$")
+    story_id: int | None = Field(default=None, ge=1)
+    journey_step_id: int | None = Field(default=None, ge=1)
+    word_ids: list[int] = Field(default_factory=list, max_length=15)
+    flashcard_ids: list[int] = Field(default_factory=list, max_length=15)
+    force_regenerate: bool = False
+
+
+class SpeakingPromptResponse(ORMModel):
+    id: int
+    language_pair: LanguagePairResponse | None = None
+    cefr_level: CEFRLevel
+    source_type: SpeakingSourceType
+    story_id: int | None = None
+    journey_step_id: int | None = None
+    category_slug: str | None = None
+    title: str
+    title_translated: str | None = None
+    scenario_prompt: str
+    scenario_prompt_translated: str | None = None
+    guiding_questions: list[str] = Field(default_factory=list)
+    word_bank: SpeakingWordBank
+    target_duration_seconds: int = 60
+    ai_model: str | None = None
+    ai_provider: str | None = None
+    attempts_count: int = 0
+    best_score: int | None = None
+    created_at: datetime
+
+
+class SpeakingTranscribeResponse(BaseModel):
+    transcript: str
+    duration_seconds: float
+    word_count: int
+    words_per_minute: float
+    pause_count: int
+    stt_provider: str
+    language_detected: str | None = None
+    pronunciation_note: str | None = None
+
+
+class SpeakingRubricScores(BaseModel):
+    task_coherence: int = Field(ge=0, le=25)
+    grammar_inflection: int = Field(ge=0, le=25)
+    vocabulary_range: int = Field(ge=0, le=25)
+    naturalness_clarity: int = Field(ge=0, le=25)
+
+
+class SpeakingUpgradeDiff(BaseModel):
+    spoken: str
+    corrected: str
+    natural: str
+    explanation: str
+    error_tag: str | None = None
+
+
+class GeneratedSpeakingEvaluation(BaseModel):
+    rubric_scores: SpeakingRubricScores
+    performed_cefr: str
+    summary: str
+    strengths: list[str] = Field(default_factory=list)
+    upgrade_diffs: list[SpeakingUpgradeDiff] = Field(default_factory=list)
+    error_tags: list[str] = Field(default_factory=list)
+    next_focus_tip: str
+
+
+class VocabUsedItem(BaseModel):
+    word: str
+    matched_form: str
+    part_of_speech: str
+    flashcard_id: int | None = None
+
+
+class VocabMissedItem(BaseModel):
+    word: str
+    translation: str
+    part_of_speech: str
+
+
+class SpeakingProgressDelta(BaseModel):
+    baseline_attempt_count: int = 0
+    score_delta: float | None = None
+    wpm_delta: float | None = None
+    vocab_rate_delta: float | None = None
+    pillar_deltas: dict[str, float] = Field(default_factory=dict)
+
+
+class SpeakingEvaluateRequest(BaseModel):
+    prompt_id: int = Field(ge=1)
+    transcript: str = Field(min_length=2, max_length=8000)
+    duration_seconds: float = Field(default=30.0, ge=0.5, le=600.0)
+    words_per_minute: float = Field(default=0.0, ge=0.0, le=400.0)
+    pause_count: int = Field(default=0, ge=0, le=200)
+    stt_provider: str | None = Field(default=None, max_length=50)
+    pronunciation_note: str | None = Field(default=None, max_length=1500)
+
+
+class SpeakingAttemptResponse(ORMModel):
+    id: int
+    prompt_id: int
+    prompt_title: str | None = None
+    cefr_level: CEFRLevel
+    language_pair: LanguagePairResponse | None = None
+    transcript: str
+    duration_seconds: float
+    word_count: int
+    words_per_minute: float
+    pause_count: int
+    overall_score: int
+    rubric_scores: SpeakingRubricScores
+    performed_cefr: str
+    summary: str
+    strengths: list[str] = Field(default_factory=list)
+    upgrade_diffs: list[SpeakingUpgradeDiff] = Field(default_factory=list)
+    error_tags: list[str] = Field(default_factory=list)
+    next_focus_tip: str
+    pronunciation_note: str | None = None
+    vocab_used: list[VocabUsedItem] = Field(default_factory=list)
+    vocab_missed: list[VocabMissedItem] = Field(default_factory=list)
+    progress_delta: SpeakingProgressDelta
+    boostable_flashcard_ids: list[int] = Field(default_factory=list)
+    flashcards_boosted: bool = False
+    journey_step_completed: bool = False
+    stt_provider: str | None = None
+    ai_model: str | None = None
+    ai_provider: str | None = None
+    created_at: datetime
+
+
+class SpeakingHistoryItemResponse(ORMModel):
+    id: int
+    prompt_id: int
+    prompt_title: str
+    source_type: SpeakingSourceType
+    cefr_level: CEFRLevel
+    overall_score: int
+    performed_cefr: str
+    rubric_scores: SpeakingRubricScores
+    words_per_minute: float
+    word_count: int
+    duration_seconds: float
+    vocab_used_count: int
+    vocab_total_count: int
+    error_tags: list[str] = Field(default_factory=list)
+    transcript: str
+    summary: str
+    upgrade_diffs: list[SpeakingUpgradeDiff] = Field(default_factory=list)
+    next_focus_tip: str | None = None
+    created_at: datetime
+
+
+class SpeakingErrorTagStat(BaseModel):
+    tag: str
+    count: int
+    recent_count: int = 0
+    previous_count: int = 0
+
+
+class SpeakingScoreTrendPoint(BaseModel):
+    attempt_id: int
+    prompt_title: str
+    cefr_level: CEFRLevel
+    overall_score: int
+    performed_cefr: str
+    words_per_minute: float
+    created_at: datetime
+
+
+class SpeakingStatsResponse(BaseModel):
+    total_sessions: int = 0
+    average_score: float | None = None
+    average_wpm: float | None = None
+    latest_performed_cefr: str | None = None
+    average_rubric: dict[str, float] = Field(default_factory=dict)
+    top_error_tags: list[SpeakingErrorTagStat] = Field(default_factory=list)
+    score_trend: list[SpeakingScoreTrendPoint] = Field(default_factory=list)
+
+
+class SpeakingFlashcardBoostResponse(BaseModel):
+    attempt_id: int
+    boosted_count: int
+    already_boosted: bool = False
+    flashcard_ids: list[int] = Field(default_factory=list)

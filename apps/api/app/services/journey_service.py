@@ -12,6 +12,7 @@ from app.models import (
     JourneyStep,
     JourneyStepType,
     LearningJourney,
+    SpeakingSourceType,
 )
 from app.repositories import language_repo
 from app.repositories.journey_repo import journey_repo
@@ -34,10 +35,12 @@ from app.schemas import (
     JourneyStepPrepareResponse,
     JourneyStepResponse,
     JourneyVocabularyResponse,
+    SpeakingPromptPrepareRequest,
     StoryGenerateRequest,
 )
 from app.services import flashcard_service, story_service
 from app.services.ai_service import ai_service
+from app.services.speaking_service import speaking_service
 from app.services.tts_service import tts_service
 
 logger = logging.getLogger("linguamaxima.journeys")
@@ -441,6 +444,17 @@ class JourneyService:
                 step.story_id = generated_story.id
                 await session.commit()
                 newly_generated = True
+            elif step.step_type == JourneyStepType.SPEAKING_PRACTICE:
+                await speaking_service.prepare_prompt(
+                    session,
+                    SpeakingPromptPrepareRequest(
+                        source_type=SpeakingSourceType.JOURNEY_STEP,
+                        origin_language_code=origin_code,
+                        target_language_code=target_code,
+                        cefr_level=journey.cefr_level,
+                        journey_step_id=step.id,
+                    ),
+                )
             elif step.step_type == JourneyStepType.VOCAB_PACK and step.vocabularies:
                 missing_audio = [v for v in step.vocabularies if not v.pronunciation_url]
                 if missing_audio:

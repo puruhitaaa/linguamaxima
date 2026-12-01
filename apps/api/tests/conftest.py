@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from app.core.config import settings
 from app.core.database import Base, get_db
-from app.core.rate_limit import generation_rate_limiter
+from app.core.rate_limit import generation_rate_limiter, speaking_rate_limiter
 from app.main import app
 from app.seeds.seed_data import seed_database
 
@@ -16,9 +16,11 @@ async def reset_test_runtime():
     prev_fallback = settings.allow_ai_mock_fallback
     settings.allow_ai_mock_fallback = True
     generation_rate_limiter.reset()
+    speaking_rate_limiter.reset()
     yield
     settings.allow_ai_mock_fallback = prev_fallback
     generation_rate_limiter.reset()
+    speaking_rate_limiter.reset()
 
 @pytest_asyncio.fixture(scope="function")
 async def test_engine():

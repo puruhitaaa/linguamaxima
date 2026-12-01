@@ -24,6 +24,7 @@ import {
   EyeOff,
   Layers,
   Loader2,
+  Mic,
   RotateCcw,
   Sparkles,
   Volume2,
@@ -49,6 +50,7 @@ import type {
   JourneyStepType,
   JourneyVocabularyItem,
 } from "../types/api";
+import { SpeakingPracticePanel } from "./speaking/speaking-practice-panel";
 
 interface JourneyStepWorkspaceProps {
   journey: JourneyDetail;
@@ -58,6 +60,7 @@ interface JourneyStepWorkspaceProps {
 
 const STEP_TYPE_BADGES: Record<JourneyStepType, string> = {
   checkpoint: "Milestone Checkpoint",
+  speaking_practice: "Speaking Practice",
   story_lesson: "Contextual Story Lesson",
   vocab_pack: "Vocabulary Pack",
 };
@@ -495,6 +498,8 @@ function StepHeaderSection({
   isSavingBulk,
   completedBadgeLabel,
   saveAllLabel,
+  practiceSpeakingLabel,
+  onPracticeSpeaking,
   onToggleRecall,
   onSaveAll,
 }: {
@@ -504,6 +509,8 @@ function StepHeaderSection({
   isSavingBulk: boolean;
   completedBadgeLabel: string;
   saveAllLabel: string;
+  practiceSpeakingLabel: string;
+  onPracticeSpeaking: () => void;
   onToggleRecall: () => void;
   onSaveAll: () => void;
 }) {
@@ -525,51 +532,67 @@ function StepHeaderSection({
           )}
         </div>
 
-        {step.vocabularies.length > 0 && (
-          <div className="flex items-center gap-2">
-            {step.step_type === "vocab_pack" && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={onToggleRecall}
-                className="gap-1.5 text-xs cursor-pointer"
-              >
-                {recallMode ? (
-                  <>
-                    <Eye className="size-3.5" />
-                    <span>Show Translations</span>
-                  </>
-                ) : (
-                  <>
-                    <EyeOff className="size-3.5" />
-                    <span>Recall Check</span>
-                  </>
-                )}
-              </Button>
-            )}
-
+        <div className="flex flex-wrap items-center gap-2">
+          {(step.step_type === "vocab_pack" ||
+            step.step_type === "story_lesson") && (
             <Button
               type="button"
               size="sm"
               variant="outline"
-              onClick={onSaveAll}
-              disabled={isSavingBulk || unsavedCount === 0}
-              className="border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-300 hover:bg-sky-500/20 gap-1.5 text-xs cursor-pointer"
+              onClick={onPracticeSpeaking}
+              className="border-indigo-500/30 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/20 gap-1.5 text-xs cursor-pointer"
             >
-              {isSavingBulk ? (
-                <Loader2 className="size-3.5 animate-spin" />
-              ) : (
-                <Layers className="size-3.5" />
-              )}
-              <span>
-                {unsavedCount === 0
-                  ? "All in Flashcards"
-                  : `${saveAllLabel} (${unsavedCount})`}
-              </span>
+              <Mic className="size-3.5" />
+              <span>{practiceSpeakingLabel}</span>
             </Button>
-          </div>
-        )}
+          )}
+
+          {step.vocabularies.length > 0 && (
+            <>
+              {step.step_type === "vocab_pack" && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={onToggleRecall}
+                  className="gap-1.5 text-xs cursor-pointer"
+                >
+                  {recallMode ? (
+                    <>
+                      <Eye className="size-3.5" />
+                      <span>Show Translations</span>
+                    </>
+                  ) : (
+                    <>
+                      <EyeOff className="size-3.5" />
+                      <span>Recall Check</span>
+                    </>
+                  )}
+                </Button>
+              )}
+
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={onSaveAll}
+                disabled={isSavingBulk || unsavedCount === 0}
+                className="border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-300 hover:bg-sky-500/20 gap-1.5 text-xs cursor-pointer"
+              >
+                {isSavingBulk ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : (
+                  <Layers className="size-3.5" />
+                )}
+                <span>
+                  {unsavedCount === 0
+                    ? "All in Flashcards"
+                    : `${saveAllLabel} (${unsavedCount})`}
+                </span>
+              </Button>
+            </>
+          )}
+        </div>
       </div>
 
       <div className="space-y-1">
@@ -934,6 +957,18 @@ export function JourneyStepWorkspace({
         isSavingBulk={saveBulkFlashcards.isPending}
         completedBadgeLabel={t("journeys.completedBadge")}
         saveAllLabel={t("journeys.saveAllFlashcards")}
+        practiceSpeakingLabel={t("speaking.practiceSpeakingCta")}
+        onPracticeSpeaking={() =>
+          navigate({
+            search: {
+              journeyId: journey.id,
+              level: journey.cefr_level,
+              source: "journey_step",
+              stepId: step.id,
+            },
+            to: "/speak",
+          })
+        }
         onToggleRecall={() =>
           updateActiveState((prev) => ({
             ...prev,
@@ -972,6 +1007,19 @@ export function JourneyStepWorkspace({
               handlePrepareAndOpenStory();
             }}
             onOpenExisting={handleOpenExistingStory}
+          />
+        )}
+
+        {step.step_type === "speaking_practice" && (
+          <SpeakingPracticePanel
+            prepareRequest={{
+              cefr_level: journey.cefr_level,
+              journey_step_id: step.id,
+              origin_language_code:
+                journey.language_pair?.origin_language.code ?? "id",
+              source_type: "journey_step",
+              target_language_code: targetLanguageCode,
+            }}
           />
         )}
 

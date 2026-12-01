@@ -165,6 +165,13 @@ class Settings(BaseSettings):
     default_target_voice: str = "de-DE-ConradNeural"
     default_origin_voice: str = "id-ID-ArdiNeural"
 
+    # STT & Speaking Practice Settings
+    stt_provider: str = "groq"
+    groq_stt_model: str = "whisper-large-v3-turbo"
+    stt_timeout_seconds: int = 30
+    max_audio_upload_bytes: int = 4_000_000
+    speaking_rate_limit: int = 15
+
     # Storage Backend Configuration ("local" | "r2" | "s3")
     audio_storage_backend: str = "local"
 

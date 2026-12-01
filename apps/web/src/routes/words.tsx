@@ -1,5 +1,5 @@
 import { Badge } from "@linguamaxima/ui/components/badge";
-import { Button } from "@linguamaxima/ui/components/button";
+import { Button, buttonVariants } from "@linguamaxima/ui/components/button";
 import { Input } from "@linguamaxima/ui/components/input";
 import {
   Select,
@@ -9,7 +9,8 @@ import {
   SelectValue,
 } from "@linguamaxima/ui/components/select";
 import { Skeleton } from "@linguamaxima/ui/components/skeleton";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { cn } from "@linguamaxima/ui/lib/utils";
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
   BookA,
   BookOpen,
@@ -17,6 +18,7 @@ import {
   Globe,
   Layers,
   Loader2,
+  Mic,
   RotateCcw,
   Search,
   Sparkles,
@@ -220,8 +222,10 @@ function WordsHeroSection({
 interface WordCardItemProps {
   activeLangCode: string;
   isPlaying: boolean;
+  isSelectedForSpeaking: boolean;
   onPlayAudio: (word: WordItem) => void;
   onSaveFlashcard: (wordId: number) => void;
+  onToggleSpeakingSelect: (wordId: number) => void;
   isSaving: boolean;
   word: WordItem;
 }
@@ -229,8 +233,10 @@ interface WordCardItemProps {
 function WordCardItem({
   activeLangCode,
   isPlaying,
+  isSelectedForSpeaking,
   onPlayAudio,
   onSaveFlashcard,
+  onToggleSpeakingSelect,
   isSaving,
   word,
 }: WordCardItemProps) {
@@ -333,7 +339,7 @@ function WordCardItem({
           variant="outline"
           disabled={word.is_saved_as_flashcard || isSaving}
           onClick={() => onSaveFlashcard(word.id)}
-          className={`w-full h-9 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+          className={`flex-1 h-9 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
             word.is_saved_as_flashcard
               ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 cursor-default"
               : ""
@@ -350,6 +356,26 @@ function WordCardItem({
               <span>{t("dictionary.saveToFlashcards")}</span>
             </>
           )}
+        </Button>
+
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          aria-pressed={isSelectedForSpeaking}
+          aria-label={`Select ${word.lemma} for speaking practice`}
+          title="Add to Speaking Practice"
+          onClick={() => onToggleSpeakingSelect(word.id)}
+          className={`h-9 px-2.5 rounded-xl text-xs font-semibold gap-1 shrink-0 cursor-pointer transition-colors ${
+            isSelectedForSpeaking
+              ? "bg-indigo-500/15 border-indigo-500/40 text-indigo-700 dark:text-indigo-300"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <Mic className="size-3.5" />
+          <span className="sr-only sm:not-sr-only">
+            {isSelectedForSpeaking ? "Selected" : "Speak"}
+          </span>
         </Button>
       </div>
     </div>
@@ -558,8 +584,10 @@ interface WordsGridProps {
   onPlayAudio: (word: WordItem) => void;
   onReset: () => void;
   onSaveFlashcard: (id: number) => void;
+  onToggleSpeakingSelect: (id: number) => void;
   playingWordId: number | null;
   savingWordId: number | null;
+  selectedWordIds: number[];
   words: WordItem[];
 }
 
@@ -569,8 +597,10 @@ function WordsGrid({
   onPlayAudio,
   onReset,
   onSaveFlashcard,
+  onToggleSpeakingSelect,
   playingWordId,
   savingWordId,
+  selectedWordIds,
   words,
 }: WordsGridProps) {
   if (isLoading) {
@@ -594,12 +624,71 @@ function WordsGrid({
           key={word.id}
           activeLangCode={activeLangCode}
           isPlaying={playingWordId === word.id}
+          isSelectedForSpeaking={selectedWordIds.includes(word.id)}
           onPlayAudio={onPlayAudio}
           onSaveFlashcard={onSaveFlashcard}
+          onToggleSpeakingSelect={onToggleSpeakingSelect}
           isSaving={savingWordId === word.id}
           word={word}
         />
       ))}
+    </div>
+  );
+}
+
+function SelectedWordsSpeakingTray({
+  ctaLabel,
+  level,
+  onClear,
+  selectedWordIds,
+}: {
+  ctaLabel: string;
+  level: string;
+  onClear: () => void;
+  selectedWordIds: number[];
+}) {
+  if (selectedWordIds.length === 0) {
+    return null;
+  }
+
+  return (
+    <div className="fixed bottom-4 inset-x-0 z-40 px-4 flex justify-center pointer-events-none">
+      <div className="pointer-events-auto max-w-xl w-full p-3.5 rounded-2xl bg-card/95 border border-indigo-500/50 shadow-2xl backdrop-blur-xl flex flex-wrap items-center justify-between gap-3 ring-1 ring-indigo-500/20">
+        <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+          <Mic className="size-4 text-indigo-500 shrink-0" />
+          <span>
+            {selectedWordIds.length} word
+            {selectedWordIds.length === 1 ? "" : "s"} selected for Speaking
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onClear}
+            className="h-8 text-xs px-3 rounded-xl cursor-pointer"
+          >
+            Clear
+          </Button>
+          <Link
+            to="/speak"
+            search={{
+              level: (level === "all" ? "B1" : level) as CEFRLevel,
+              source: "words",
+              words: selectedWordIds.join(","),
+            }}
+            className={cn(
+              buttonVariants({ size: "sm" }),
+              "h-8 bg-indigo-500 hover:bg-indigo-600 text-white font-semibold text-xs px-4 gap-1.5 rounded-xl shadow-md shadow-indigo-500/20"
+            )}
+          >
+            <Mic className="size-3.5" />
+            <span>{ctaLabel}</span>
+          </Link>
+        </div>
+      </div>
     </div>
   );
 }
@@ -614,6 +703,7 @@ function WordsExplorerComponent() {
   const activeLangCode = lang || targetLanguage.code || "de";
   const [searchInput, setSearchInput] = useState(search);
   const [playingWordId, setPlayingWordId] = useState<number | null>(null);
+  const [selectedWordIds, setSelectedWordIds] = useState<number[]>([]);
   const cancelAudioRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
@@ -721,6 +811,7 @@ function WordsExplorerComponent() {
 
   const handleLanguageChange = useCallback(
     (newLangCode: string) => {
+      setSelectedWordIds([]);
       navigate({
         search: (prev) => ({
           ...prev,
@@ -732,6 +823,19 @@ function WordsExplorerComponent() {
     },
     [navigate]
   );
+
+  const handleToggleSpeakingSelect = useCallback((wordId: number) => {
+    setSelectedWordIds((prev) => {
+      if (prev.includes(wordId)) {
+        return prev.filter((id) => id !== wordId);
+      }
+      if (prev.length >= 10) {
+        toast.info("You can select up to 10 words per speaking session.");
+        return prev;
+      }
+      return [...prev, wordId];
+    });
+  }, []);
 
   const handleLevelChange = useCallback(
     (newLevel: string) => {
@@ -850,11 +954,13 @@ function WordsExplorerComponent() {
           onPlayAudio={handlePlayAudio}
           onReset={handleResetFilters}
           onSaveFlashcard={(id) => saveWordFlashcard.mutate(id)}
+          onToggleSpeakingSelect={handleToggleSpeakingSelect}
           savingWordId={
             saveWordFlashcard.isPending
               ? (saveWordFlashcard.variables ?? null)
               : null
           }
+          selectedWordIds={selectedWordIds}
           playingWordId={playingWordId}
           words={allWords}
         />
@@ -895,6 +1001,13 @@ function WordsExplorerComponent() {
           )}
         </div>
       </div>
+
+      <SelectedWordsSpeakingTray
+        ctaLabel={t("speaking.practiceSpeakingCta")}
+        level={level}
+        onClear={() => setSelectedWordIds([])}
+        selectedWordIds={selectedWordIds}
+      />
     </div>
   );
 }

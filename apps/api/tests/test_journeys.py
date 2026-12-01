@@ -101,11 +101,12 @@ async def test_journey_clarify_preview_and_generate(client, mock_offline_ai_and_
     assert journey["sector_tag"] == "Hospitality"
     assert journey["status"] == "not_started"
     assert len(journey["phases"]) == 3
-    assert journey["total_steps"] == 9
+    assert journey["total_steps"] == 12
     assert journey["total_vocab_count"] >= 18
     assert journey["phases"][0]["steps"][0]["step_type"] == "vocab_pack"
     assert journey["phases"][0]["steps"][1]["step_type"] == "story_lesson"
-    assert journey["phases"][0]["steps"][2]["step_type"] == "checkpoint"
+    assert journey["phases"][0]["steps"][2]["step_type"] == "speaking_practice"
+    assert journey["phases"][0]["steps"][3]["step_type"] == "checkpoint"
 
 
 @pytest.mark.asyncio
@@ -198,7 +199,9 @@ async def test_step_progression_story_hydration_and_flashcard_integration(client
     phase1_steps = journey["phases"][0]["steps"]
     vocab_step = phase1_steps[0]
     story_step = phase1_steps[1]
-    checkpoint_step = phase1_steps[2]
+    speaking_step = phase1_steps[2]
+    checkpoint_step = phase1_steps[3]
+    assert speaking_step["step_type"] == "speaking_practice"
 
     # 1. Soft-guided: can jump directly to story_step (or any step) without blocking
     prep_story_res = await client.post(

@@ -12,6 +12,7 @@ import {
   Globe,
   Layers,
   Loader2,
+  Mic,
   RotateCcw,
   Search,
   Sparkles,
@@ -509,6 +510,16 @@ function HomeComponent() {
                   <Sparkles className="size-4" />
                   <span>{t("generator.triggerBtn")}</span>
                 </Button>
+                <Link
+                  to="/speak"
+                  className={cn(
+                    buttonVariants({ variant: "outline" }),
+                    "border-indigo-500/40 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 gap-2 font-semibold text-xs"
+                  )}
+                >
+                  <Mic className="size-4" />
+                  <span>{t("speaking.practiceSpeakingCta")}</span>
+                </Link>
               </div>
             </div>
 
