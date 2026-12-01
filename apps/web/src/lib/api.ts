@@ -24,6 +24,14 @@ import type {
   QuestionResult,
   QuizAnswerSubmission,
   QuizSubmissionResult,
+  SpeakingAttemptResult,
+  SpeakingEvaluatePayload,
+  SpeakingFlashcardBoostResult,
+  SpeakingHistoryItem,
+  SpeakingPrompt,
+  SpeakingPromptPreparePayload,
+  SpeakingStats,
+  SpeakingTranscribeResult,
   StoryCompleteResult,
   StoryDetail,
   StoryGeneratePayload,
@@ -396,6 +404,58 @@ export const api = {
       `/api/v1/journeys/${encodePathParam(journeyId)}/steps/${encodePathParam(stepId)}/flashcards/bulk`,
       { method: "POST" }
     ),
+
+  // Speaking Practice
+  prepareSpeakingPrompt: (payload: SpeakingPromptPreparePayload) =>
+    request<SpeakingPrompt>("/api/v1/speaking/prompts/prepare", {
+      body: JSON.stringify(payload),
+      method: "POST",
+      timeoutMs: AI_TIMEOUT_MS,
+    }),
+
+  getSpeakingPrompt: (promptId: number | string) =>
+    request<SpeakingPrompt>(
+      `/api/v1/speaking/prompts/${encodePathParam(promptId)}`
+    ),
+
+  transcribeSpeakingAudio: (formData: FormData) =>
+    request<SpeakingTranscribeResult>("/api/v1/speaking/transcribe", {
+      body: formData,
+      method: "POST",
+      timeoutMs: AI_TIMEOUT_MS,
+    }),
+
+  evaluateSpeakingAttempt: (payload: SpeakingEvaluatePayload) =>
+    request<SpeakingAttemptResult>("/api/v1/speaking/evaluate", {
+      body: JSON.stringify(payload),
+      method: "POST",
+      timeoutMs: AI_TIMEOUT_MS,
+    }),
+
+  boostSpeakingFlashcards: (attemptId: number) =>
+    request<SpeakingFlashcardBoostResult>(
+      `/api/v1/speaking/attempts/${encodePathParam(attemptId)}/boost-flashcards`,
+      { method: "POST" }
+    ),
+
+  getSpeakingHistory: (params?: {
+    cefr_level?: string;
+    limit?: number;
+    origin_language_code?: string;
+    page?: number;
+    prompt_id?: number;
+    target_language_code?: string;
+  }) =>
+    request<SpeakingHistoryItem[]>(
+      `/api/v1/speaking/history${buildQueryString(params)}`
+    ),
+
+  getSpeakingStats: (params?: {
+    cefr_level?: string;
+    origin_language_code?: string;
+    target_language_code?: string;
+  }) =>
+    request<SpeakingStats>(`/api/v1/speaking/stats${buildQueryString(params)}`),
 
   // Helper for full audio URL
   getMediaUrl: (relativePath?: string) => {

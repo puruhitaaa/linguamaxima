@@ -21,6 +21,12 @@ import type {
   QuestionResult,
   QuizAnswerSubmission,
   QuizSubmissionResult,
+  SpeakingAttemptResult,
+  SpeakingEvaluatePayload,
+  SpeakingFlashcardBoostResult,
+  SpeakingPrompt,
+  SpeakingPromptPreparePayload,
+  SpeakingTranscribeResult,
   StoryDetail,
   StoryGeneratePayload,
   StoryListItem,
@@ -82,6 +88,18 @@ export const queryKeys = {
   languagePairs: ["languagePairs"] as const,
   languages: ["languages"] as const,
   progress: (filters?: FlashcardScopeFilters) => ["progress", filters] as const,
+  speakingHistory: (
+    filters?: FlashcardScopeFilters & {
+      cefr_level?: string;
+      limit?: number;
+      page?: number;
+      prompt_id?: number;
+    }
+  ) => ["speaking", "history", filters] as const,
+  speakingPrompt: (id: number | string) =>
+    ["speaking", "prompt", String(id)] as const,
+  speakingStats: (filters?: FlashcardScopeFilters & { cefr_level?: string }) =>
+    ["speaking", "stats", filters] as const,
   stories: (filters?: StoryFilters) => ["stories", "list", filters] as const,
   story: (id: number | string) => ["story", String(id)] as const,
   word: (id: number | string) => ["word", String(id)] as const,
@@ -1027,6 +1045,99 @@ export function useSaveStepVocabsBulk() {
         toast.success(`Saved ${data.saved_count} word(s) to Flashcards!`);
       } else {
         toast.info("All words in this step are already in your Flashcards.");
+      }
+    },
+  });
+}
+
+// ----------------- Speaking Practice Hooks -----------------
+
+export function useSpeakingHistory(
+  filters?: FlashcardScopeFilters & {
+    cefr_level?: string;
+    limit?: number;
+    page?: number;
+    prompt_id?: number;
+  },
+  options?: { enabled?: boolean }
+) {
+  return useQuery({
+    enabled: options?.enabled ?? true,
+    queryFn: () => api.getSpeakingHistory(filters),
+    queryKey: queryKeys.speakingHistory(filters),
+  });
+}
+
+export function useSpeakingStats(
+  filters?: FlashcardScopeFilters & { cefr_level?: string },
+  options?: { enabled?: boolean }
+) {
+  return useQuery({
+    enabled: options?.enabled ?? true,
+    queryFn: () => api.getSpeakingStats(filters),
+    queryKey: queryKeys.speakingStats(filters),
+  });
+}
+
+export function usePrepareSpeakingPrompt() {
+  const queryClient = useQueryClient();
+  return useMutation<SpeakingPrompt, Error, SpeakingPromptPreparePayload>({
+    mutationFn: (payload: SpeakingPromptPreparePayload) =>
+      api.prepareSpeakingPrompt(payload),
+    onError: (error: Error) => {
+      toast.error(error.message || "Failed to prepare speaking practice");
+    },
+    onSuccess: (prompt) => {
+      queryClient.setQueryData(queryKeys.speakingPrompt(prompt.id), prompt);
+    },
+  });
+}
+
+export function useTranscribeSpeakingAudio() {
+  return useMutation<SpeakingTranscribeResult, Error, FormData>({
+    mutationFn: (formData: FormData) => api.transcribeSpeakingAudio(formData),
+    onError: (error: Error) => {
+      toast.error(error.message || "Failed to transcribe speech");
+    },
+  });
+}
+
+export function useEvaluateSpeakingAttempt() {
+  const queryClient = useQueryClient();
+  return useMutation<SpeakingAttemptResult, Error, SpeakingEvaluatePayload>({
+    mutationFn: (payload: SpeakingEvaluatePayload) =>
+      api.evaluateSpeakingAttempt(payload),
+    onError: (error: Error) => {
+      toast.error(error.message || "Failed to evaluate speaking attempt");
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["speaking"] });
+      queryClient.invalidateQueries({ queryKey: ["progress"] });
+      queryClient.invalidateQueries({ queryKey: ["journeys"] });
+      queryClient.invalidateQueries({ queryKey: ["journey"] });
+      if (data.journey_step_completed) {
+        toast.success(
+          `Speaking step completed (${data.overall_score}/100 · ${data.performed_cefr})!`
+        );
+      }
+    },
+  });
+}
+
+export function useBoostSpeakingFlashcards() {
+  const queryClient = useQueryClient();
+  return useMutation<SpeakingFlashcardBoostResult, Error, number>({
+    mutationFn: (attemptId: number) => api.boostSpeakingFlashcards(attemptId),
+    onError: (error: Error) => {
+      toast.error(error.message || "Failed to boost flashcards");
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["flashcards"] });
+      queryClient.invalidateQueries({ queryKey: ["progress"] });
+      if (data.boosted_count > 0) {
+        toast.success(
+          `Boosted ${data.boosted_count} actively spoken flashcard(s)!`
+        );
       }
     },
   });

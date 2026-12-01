@@ -61,6 +61,7 @@ class SlidingWindowRateLimiter:
 
 generation_rate_limiter = SlidingWindowRateLimiter(window_seconds=60)
 tts_rate_limiter = SlidingWindowRateLimiter(window_seconds=60)
+speaking_rate_limiter = SlidingWindowRateLimiter(window_seconds=60)
 
 _redis_client: httpx.AsyncClient | None = None
 
@@ -167,6 +168,15 @@ async def enforce_tts_rate_limit(request: Request) -> None:
         request,
         settings.tts_rate_limit,
         tts_rate_limiter,
+    )
+
+
+async def enforce_speaking_rate_limit(request: Request) -> None:
+    await _enforce_bucket(
+        "speaking",
+        request,
+        settings.speaking_rate_limit,
+        speaking_rate_limiter,
     )
 
 

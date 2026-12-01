@@ -1,3 +1,4 @@
+import { Badge } from "@linguamaxima/ui/components/badge";
 import { Button, buttonVariants } from "@linguamaxima/ui/components/button";
 import { Card } from "@linguamaxima/ui/components/card";
 import {
@@ -8,6 +9,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@linguamaxima/ui/components/empty";
+import { Progress } from "@linguamaxima/ui/components/progress";
 import { Skeleton } from "@linguamaxima/ui/components/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@linguamaxima/ui/components/tabs";
 import { cn } from "@linguamaxima/ui/lib/utils";
@@ -22,19 +24,30 @@ import {
   Heart,
   Layers,
   Loader2,
+  Mic,
   RotateCcw,
   Sparkles,
   Trophy,
 } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { z } from "zod";
 
 import { StoryCard } from "../components/story-card";
 import { useTranslation } from "../lib/i18n";
 import type { TranslationKey } from "../lib/i18n";
 import { useLanguagePair } from "../lib/language-context";
-import { useInfiniteStories, useProgress } from "../lib/queries";
-import type { StoryListItem } from "../types/api";
+import {
+  useInfiniteStories,
+  useProgress,
+  useSpeakingHistory,
+  useSpeakingStats,
+} from "../lib/queries";
+import type {
+  ProgressSummary,
+  SpeakingHistoryItem,
+  SpeakingStats,
+  StoryListItem,
+} from "../types/api";
 
 const CEFR_TABS = ["all", "A1", "A2", "B1", "B2", "C1", "C2"] as const;
 
@@ -50,7 +63,7 @@ const CEFR_DESCRIPTOR_KEYS: Record<string, TranslationKey> = {
 const progressSearchSchema = z.object({
   level: z.enum(CEFR_TABS).optional().default("all"),
   tab: z
-    .enum(["overview", "favorites", "completed"])
+    .enum(["overview", "favorites", "completed", "speaking"])
     .optional()
     .default("overview"),
 });
@@ -188,7 +201,10 @@ function MetricsGrid({
   onRetry?: () => void;
   progress?: {
     average_quiz_score: number;
+    average_speaking_score?: number | null;
     current_streak_days: number;
+    latest_performed_cefr?: string | null;
+    total_speaking_sessions?: number;
     total_stories_available: number;
     total_stories_read: number;
     total_words_learned: number;
@@ -299,6 +315,264 @@ function MetricsGrid({
           </div>
         </div>
       </Card>
+    </div>
+  );
+}
+
+function SpeakingTabContent({
+  history,
+  isLoading,
+  stats,
+}: {
+  history: SpeakingHistoryItem[];
+  isLoading: boolean;
+  stats?: SpeakingStats;
+}) {
+  const { t } = useTranslation();
+  const [expandedId, setExpandedId] = useState<number | null>(null);
+
+  if (isLoading) {
+    return (
+      <div className="space-y-4">
+        <Skeleton className="h-36 rounded-2xl" />
+        <Skeleton className="h-48 rounded-2xl" />
+      </div>
+    );
+  }
+
+  if (!stats || stats.total_sessions === 0) {
+    return (
+      <Empty className="rounded-2xl border border-dashed border-border bg-card/40 py-12 px-4">
+        <EmptyHeader>
+          <EmptyMedia
+            variant="icon"
+            className="size-12 rounded-xl bg-indigo-500/10 text-indigo-500 border border-indigo-500/20"
+          >
+            <Mic className="size-6" />
+          </EmptyMedia>
+          <EmptyTitle className="text-sm font-bold text-foreground">
+            No Speaking Sessions Yet
+          </EmptyTitle>
+          <EmptyDescription className="text-xs text-muted-foreground max-w-sm mt-1">
+            Practice speaking in the Speaking Studio, inside any Story, or along
+            a Learning Journey to track your CEFR band and rubric growth.
+          </EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent className="mt-2">
+          <Link
+            to="/speak"
+            className={cn(
+              buttonVariants({ size: "sm" }),
+              "gap-1.5 text-xs font-semibold text-white bg-sky-500 hover:bg-sky-600 rounded-lg"
+            )}
+          >
+            <Mic className="size-3.5" />
+            <span>{t("speaking.practiceSpeakingCta")}</span>
+          </Link>
+        </EmptyContent>
+      </Empty>
+    );
+  }
+
+  const pillarAverages = [
+    {
+      key: "task_coherence",
+      label: "Task & Coherence",
+      val: stats.average_rubric.task_coherence ?? 0,
+    },
+    {
+      key: "grammar_inflection",
+      label: "Grammar & Inflection",
+      val: stats.average_rubric.grammar_inflection ?? 0,
+    },
+    {
+      key: "vocabulary_range",
+      label: "Vocabulary Range",
+      val: stats.average_rubric.vocabulary_range ?? 0,
+    },
+    {
+      key: "naturalness_clarity",
+      label: "Naturalness & Clarity",
+      val: stats.average_rubric.naturalness_clarity ?? 0,
+    },
+  ];
+
+  return (
+    <div className="space-y-8">
+      {/* Speaking Summary Strip */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <Card className="lg:col-span-7 bg-card/80 border-border p-5 rounded-2xl space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-foreground">
+              4-Pillar Speaking Profile (Avg)
+            </h3>
+            <div className="flex items-center gap-2">
+              {stats.latest_performed_cefr && (
+                <Badge className="bg-sky-500/15 text-sky-600 dark:text-sky-300 border-sky-500/30 text-xs">
+                  Latest CEFR: {stats.latest_performed_cefr}
+                </Badge>
+              )}
+              {stats.average_wpm !== null &&
+                stats.average_wpm !== undefined && (
+                  <Badge variant="outline" className="text-xs">
+                    {stats.average_wpm} WPM avg
+                  </Badge>
+                )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            {pillarAverages.map((p) => (
+              <div key={p.key} className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-muted-foreground font-medium">
+                    {p.label}
+                  </span>
+                  <span className="font-mono font-bold text-foreground">
+                    {p.val}/25
+                  </span>
+                </div>
+                <Progress value={(p.val / 25) * 100} className="h-1.5" />
+              </div>
+            ))}
+          </div>
+        </Card>
+
+        <Card className="lg:col-span-5 bg-card/80 border-border p-5 rounded-2xl space-y-3">
+          <h3 className="text-sm font-bold text-foreground">
+            Recurring Focus Areas
+          </h3>
+          {stats.top_error_tags.length > 0 ? (
+            <div className="space-y-2">
+              {stats.top_error_tags.map((item) => (
+                <div
+                  key={item.tag}
+                  className="flex items-center justify-between rounded-xl border border-border bg-background/70 px-3 py-2 text-xs"
+                >
+                  <span className="font-semibold text-foreground">
+                    #{item.tag}
+                  </span>
+                  <div className="flex items-center gap-2 text-muted-foreground">
+                    <span>{item.count}x total</span>
+                    {item.previous_count > 0 &&
+                      item.recent_count < item.previous_count && (
+                        <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 text-[10px]">
+                          Improving
+                        </Badge>
+                      )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              Complete a few more sessions to spot recurring grammar patterns.
+            </p>
+          )}
+        </Card>
+      </div>
+
+      {/* Speaking History List */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="text-base font-bold text-foreground">
+            Session History ({history.length})
+          </h3>
+          <Link
+            to="/speak"
+            className="text-xs font-semibold text-sky-600 dark:text-sky-400 hover:underline flex items-center gap-1"
+          >
+            <span>New Speaking Session</span>
+            <ArrowRight className="size-3.5" />
+          </Link>
+        </div>
+
+        <div className="space-y-3">
+          {history.map((item) => {
+            const isExpanded = expandedId === item.id;
+            return (
+              <Card
+                key={item.id}
+                className="bg-card/80 border-border p-4 sm:p-5 rounded-2xl space-y-3"
+              >
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge
+                        variant="outline"
+                        className="text-[11px] font-bold"
+                      >
+                        {item.cefr_level} → {item.performed_cefr}
+                      </Badge>
+                      <span className="text-sm font-bold text-foreground truncate">
+                        {item.prompt_title}
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {item.word_count} words · {item.words_per_minute} WPM ·{" "}
+                      {item.vocab_used_count}/{item.vocab_total_count} target
+                      vocab
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    <span className="text-lg font-black text-foreground">
+                      {item.overall_score}
+                      <span className="text-xs text-muted-foreground font-normal">
+                        /100
+                      </span>
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setExpandedId(isExpanded ? null : item.id)}
+                      className="text-xs rounded-xl h-8 cursor-pointer"
+                    >
+                      {isExpanded ? "Hide Details" : "Review"}
+                    </Button>
+                    <Link
+                      to="/speak"
+                      search={{
+                        level: item.cefr_level,
+                        source: "topic",
+                        topic: item.prompt_title,
+                      }}
+                      className={cn(
+                        buttonVariants({ size: "sm" }),
+                        "bg-sky-500 hover:bg-sky-600 text-white text-xs rounded-xl h-8"
+                      )}
+                    >
+                      Practice Again
+                    </Link>
+                  </div>
+                </div>
+
+                {isExpanded && (
+                  <div className="pt-3 border-t border-border space-y-3 text-xs">
+                    <p className="text-foreground/90 leading-relaxed">
+                      {item.summary}
+                    </p>
+                    <div className="rounded-xl bg-background/80 border border-border p-3 space-y-1">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
+                        Transcript
+                      </span>
+                      <p className="text-foreground leading-relaxed">
+                        {item.transcript}
+                      </p>
+                    </div>
+                    {item.next_focus_tip && (
+                      <p className="text-sky-600 dark:text-sky-300 font-medium">
+                        Tip: {item.next_focus_tip}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </Card>
+            );
+          })}
+        </div>
+      </div>
     </div>
   );
 }
@@ -528,6 +802,53 @@ function FilteredStoryTabSection({
   );
 }
 
+function SpeakingSummaryStrip({
+  onOpenSpeakingTab,
+  progress,
+}: {
+  onOpenSpeakingTab: () => void;
+  progress?: ProgressSummary;
+}) {
+  const { t } = useTranslation();
+  if (!progress || (progress.total_speaking_sessions ?? 0) <= 0) {
+    return null;
+  }
+
+  return (
+    <div className="rounded-2xl border border-indigo-500/25 bg-indigo-500/5 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+      <div className="flex flex-wrap items-center gap-4">
+        <span className="font-bold text-foreground flex items-center gap-1.5">
+          <Mic className="size-4 text-indigo-500" />
+          <span>
+            {t("progress.speakingSessions")}: {progress.total_speaking_sessions}
+          </span>
+        </span>
+        {progress.average_speaking_score !== null &&
+          progress.average_speaking_score !== undefined && (
+            <span className="text-muted-foreground">
+              {t("progress.averageSpeaking")}:{" "}
+              <strong className="text-foreground">
+                {progress.average_speaking_score}/100
+              </strong>
+            </span>
+          )}
+        {progress.latest_performed_cefr && (
+          <Badge variant="outline" className="text-[11px]">
+            Latest CEFR: {progress.latest_performed_cefr}
+          </Badge>
+        )}
+      </div>
+      <button
+        type="button"
+        onClick={onOpenSpeakingTab}
+        className="font-semibold text-indigo-600 dark:text-indigo-300 hover:underline cursor-pointer"
+      >
+        View Speaking Insights →
+      </button>
+    </div>
+  );
+}
+
 function ProgressComponent() {
   const { t } = useTranslation();
   const { originLanguage, targetLanguage } = useLanguagePair();
@@ -535,6 +856,7 @@ function ProgressComponent() {
   const searchParams = Route.useSearch();
   const activeTab = searchParams.tab ?? "overview";
   const selectedLevel = searchParams.level ?? "all";
+  const levelFilter = selectedLevel === "all" ? undefined : selectedLevel;
 
   const {
     data: progress,
@@ -553,7 +875,7 @@ function ProgressComponent() {
     isFetchingNextPage: isFetchingNextFavorites,
     isLoading: isLoadingFavorites,
   } = useInfiniteStories({
-    cefr_level: selectedLevel !== "all" ? selectedLevel : undefined,
+    cefr_level: levelFilter,
     is_favorite: true,
     limit: 12,
     origin_language_code: originLanguage.code,
@@ -567,12 +889,26 @@ function ProgressComponent() {
     isFetchingNextPage: isFetchingNextCompleted,
     isLoading: isLoadingCompleted,
   } = useInfiniteStories({
-    cefr_level: selectedLevel !== "all" ? selectedLevel : undefined,
+    cefr_level: levelFilter,
     is_completed: true,
     limit: 12,
     origin_language_code: originLanguage.code,
     target_language_code: targetLanguage.code,
   });
+
+  const { data: speakingStats, isLoading: isLoadingSpeakingStats } =
+    useSpeakingStats({
+      cefr_level: levelFilter,
+      origin_language_code: originLanguage.code,
+      target_language_code: targetLanguage.code,
+    });
+  const { data: speakingHistory = [], isLoading: isLoadingSpeakingHistory } =
+    useSpeakingHistory({
+      cefr_level: levelFilter,
+      limit: 20,
+      origin_language_code: originLanguage.code,
+      target_language_code: targetLanguage.code,
+    });
 
   const favList = useMemo(
     () => favoritesInfinite?.pages.flatMap((page) => page.items) ?? [],
@@ -589,7 +925,7 @@ function ProgressComponent() {
     navigate({
       search: (prev) => ({
         ...prev,
-        tab: tab as "overview" | "favorites" | "completed",
+        tab: tab as "overview" | "favorites" | "completed" | "speaking",
       }),
     });
   };
@@ -649,6 +985,20 @@ function ProgressComponent() {
                   {compTotal}
                 </span>
               </TabsTrigger>
+              <TabsTrigger
+                value="speaking"
+                className="text-xs font-semibold px-3 py-1.5 flex items-center gap-1.5"
+              >
+                <Mic className="size-3.5 text-indigo-500" />
+                <span>
+                  {t("progress.speakingTab", {
+                    count:
+                      speakingStats?.total_sessions ??
+                      progress?.total_speaking_sessions ??
+                      0,
+                  })}
+                </span>
+              </TabsTrigger>
             </TabsList>
           </Tabs>
         </div>
@@ -668,6 +1018,11 @@ function ProgressComponent() {
             isLoading={isLoadingProgress}
             isError={isProgressError}
             onRetry={() => refetchProgress()}
+          />
+
+          <SpeakingSummaryStrip
+            onOpenSpeakingTab={() => handleTabChange("speaking")}
+            progress={progress}
           />
         </div>
 
@@ -770,6 +1125,15 @@ function ProgressComponent() {
             onClearFilter={() => handleLevelChange("all")}
             onLoadMore={() => fetchNextCompleted()}
             targetLanguageName={targetLanguage.name}
+          />
+        )}
+
+        {/* Dedicated Speaking Progress & Insights Tab */}
+        {activeTab === "speaking" && (
+          <SpeakingTabContent
+            history={speakingHistory}
+            isLoading={isLoadingSpeakingStats || isLoadingSpeakingHistory}
+            stats={speakingStats}
           />
         )}
       </div>

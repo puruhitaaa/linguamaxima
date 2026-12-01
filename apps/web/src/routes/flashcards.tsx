@@ -19,6 +19,7 @@ import {
   Clock,
   Globe,
   Layers,
+  Mic,
   RotateCcw,
   Search,
   Sparkles,
@@ -209,6 +210,23 @@ function FlashcardsReviewTab({
             <RotateCcw className="size-4" />
             <span>{t("flashcards.practiceAgain")}</span>
           </Button>
+          <Link
+            to="/speak"
+            search={{
+              flashcardIds: activeQueue
+                .slice(0, 8)
+                .map((c) => c.id)
+                .join(","),
+              source: "flashcards",
+            }}
+            className={cn(
+              buttonVariants({ variant: "outline" }),
+              "w-full sm:w-auto border-indigo-500/30 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 font-semibold gap-2 rounded-xl"
+            )}
+          >
+            <Mic className="size-4" />
+            <span>{t("speaking.practiceSpeakingCta")}</span>
+          </Link>
           <Link
             to="/"
             className={cn(
@@ -606,6 +624,41 @@ function FlashcardsDeckTab({
   );
 }
 
+function FlashcardsSpeakingButton({
+  allCards,
+  dueCards,
+  label,
+}: {
+  allCards?: Flashcard[];
+  dueCards?: Flashcard[];
+  label: string;
+}) {
+  const sourceCards = dueCards && dueCards.length > 0 ? dueCards : allCards;
+  if (!sourceCards || sourceCards.length === 0) {
+    return null;
+  }
+
+  return (
+    <Link
+      to="/speak"
+      search={{
+        flashcardIds: sourceCards
+          .slice(0, 8)
+          .map((c) => c.id)
+          .join(","),
+        source: "flashcards",
+      }}
+      className={cn(
+        buttonVariants({ size: "sm", variant: "outline" }),
+        "gap-1.5 rounded-xl border-indigo-500/30 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 text-xs font-semibold h-9 px-3"
+      )}
+    >
+      <Mic className="size-3.5" />
+      <span>{label}</span>
+    </Link>
+  );
+}
+
 function FlashcardsComponent() {
   const { t } = useTranslation();
   const { getLanguageFlag, originLanguage, targetLanguage } = useLanguagePair();
@@ -712,6 +765,12 @@ function FlashcardsComponent() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            <FlashcardsSpeakingButton
+              allCards={allCards}
+              dueCards={dueCards}
+              label={t("speaking.practiceSpeakingCta")}
+            />
+
             <div className="inline-flex items-center p-1 rounded-xl bg-card border border-border text-xs">
               <button
                 type="button"

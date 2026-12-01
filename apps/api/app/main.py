@@ -14,6 +14,7 @@ from app.core.config import settings
 from app.core.database import check_db_health, get_db
 from app.core.rate_limit import close_rate_limit_client
 from app.services.image_service import close_image_client
+from app.services.stt_service import close_stt_client
 
 logging.basicConfig(
     level=logging.INFO,
@@ -50,6 +51,7 @@ async def lifespan(app: FastAPI):
     logger.info("Shutting down LinguaMaxima API...")
     await close_rate_limit_client()
     await close_image_client()
+    await close_stt_client()
 
 app = FastAPI(
     title=settings.app_name,
@@ -66,10 +68,15 @@ class RequestLimitAndHeadersMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request, call_next):
         if request.method in {"POST", "PUT", "PATCH"}:
+            max_bytes = (
+                settings.max_audio_upload_bytes
+                if request.url.path.startswith("/api/v1/speaking/transcribe")
+                else settings.max_request_body_bytes
+            )
             content_length = request.headers.get("content-length")
             if content_length:
                 try:
-                    if int(content_length) > settings.max_request_body_bytes:
+                    if int(content_length) > max_bytes:
                         return JSONResponse(
                             status_code=413,
                             content={"detail": "Request payload too large."},

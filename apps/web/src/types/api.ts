@@ -226,6 +226,9 @@ export interface ProgressSummary {
   flashcards_due_today: number;
   current_streak_days: number;
   average_quiz_score: number;
+  total_speaking_sessions?: number;
+  average_speaking_score?: number | null;
+  latest_performed_cefr?: string | null;
 }
 
 export interface StoryGeneratePayload {
@@ -249,7 +252,11 @@ export type JourneyStatus =
   | "completed"
   | "paused";
 
-export type JourneyStepType = "vocab_pack" | "story_lesson" | "checkpoint";
+export type JourneyStepType =
+  | "vocab_pack"
+  | "story_lesson"
+  | "speaking_practice"
+  | "checkpoint";
 
 export type JourneySortBy =
   | "recent"
@@ -436,5 +443,214 @@ export interface JourneyStepCompleteResult {
 export interface JourneyBulkFlashcardResult {
   saved_count: number;
   already_saved_count: number;
+  flashcard_ids: number[];
+}
+
+// ----------------- Speaking Practice & Scoring -----------------
+export type SpeakingSourceType =
+  | "topic"
+  | "story"
+  | "journey_step"
+  | "flashcards"
+  | "words";
+
+export interface WordBankItem {
+  word: string;
+  translation: string;
+  part_of_speech: string;
+  gender?: string | null;
+  phonetic?: string | null;
+  variants: string[];
+  variant_hint?: string | null;
+  example_sentence?: string | null;
+  example_translation?: string | null;
+  flashcard_id?: number | null;
+}
+
+export interface SpeakingWordBank {
+  verbs: WordBankItem[];
+  nouns: WordBankItem[];
+  adjectives: WordBankItem[];
+  connectors: WordBankItem[];
+}
+
+export interface SpeakingPromptPreparePayload {
+  source_type: SpeakingSourceType;
+  origin_language_code: string;
+  target_language_code: string;
+  cefr_level: CEFRLevel;
+  topic_hint?: string;
+  category_slug?: string;
+  story_id?: number;
+  journey_step_id?: number;
+  word_ids?: number[];
+  flashcard_ids?: number[];
+  force_regenerate?: boolean;
+}
+
+export interface SpeakingPrompt {
+  id: number;
+  language_pair?: LanguagePair | null;
+  cefr_level: CEFRLevel;
+  source_type: SpeakingSourceType;
+  story_id?: number | null;
+  journey_step_id?: number | null;
+  category_slug?: string | null;
+  title: string;
+  title_translated?: string | null;
+  scenario_prompt: string;
+  scenario_prompt_translated?: string | null;
+  guiding_questions: string[];
+  word_bank: SpeakingWordBank;
+  target_duration_seconds: number;
+  ai_model?: string | null;
+  ai_provider?: string | null;
+  attempts_count: number;
+  best_score?: number | null;
+  created_at: string;
+}
+
+export interface SpeakingTranscribeResult {
+  transcript: string;
+  duration_seconds: number;
+  word_count: number;
+  words_per_minute: number;
+  pause_count: number;
+  stt_provider: string;
+  language_detected?: string | null;
+  pronunciation_note?: string | null;
+}
+
+export interface SpeakingRubricScores {
+  task_coherence: number;
+  grammar_inflection: number;
+  vocabulary_range: number;
+  naturalness_clarity: number;
+}
+
+export interface SpeakingUpgradeDiff {
+  spoken: string;
+  corrected: string;
+  natural: string;
+  explanation: string;
+  error_tag?: string | null;
+}
+
+export interface VocabUsedItem {
+  word: string;
+  matched_form: string;
+  part_of_speech: string;
+  flashcard_id?: number | null;
+}
+
+export interface VocabMissedItem {
+  word: string;
+  translation: string;
+  part_of_speech: string;
+}
+
+export interface SpeakingProgressDelta {
+  baseline_attempt_count: number;
+  score_delta?: number | null;
+  wpm_delta?: number | null;
+  vocab_rate_delta?: number | null;
+  pillar_deltas: Record<string, number>;
+}
+
+export interface SpeakingEvaluatePayload {
+  prompt_id: number;
+  transcript: string;
+  duration_seconds: number;
+  words_per_minute: number;
+  pause_count: number;
+  stt_provider?: string | null;
+  pronunciation_note?: string | null;
+}
+
+export interface SpeakingAttemptResult {
+  id: number;
+  prompt_id: number;
+  prompt_title?: string | null;
+  cefr_level: CEFRLevel;
+  language_pair?: LanguagePair | null;
+  transcript: string;
+  duration_seconds: number;
+  word_count: number;
+  words_per_minute: number;
+  pause_count: number;
+  overall_score: number;
+  rubric_scores: SpeakingRubricScores;
+  performed_cefr: string;
+  summary: string;
+  strengths: string[];
+  upgrade_diffs: SpeakingUpgradeDiff[];
+  error_tags: string[];
+  next_focus_tip: string;
+  pronunciation_note?: string | null;
+  vocab_used: VocabUsedItem[];
+  vocab_missed: VocabMissedItem[];
+  progress_delta: SpeakingProgressDelta;
+  boostable_flashcard_ids: number[];
+  flashcards_boosted: boolean;
+  journey_step_completed: boolean;
+  stt_provider?: string | null;
+  ai_model?: string | null;
+  ai_provider?: string | null;
+  created_at: string;
+}
+
+export interface SpeakingHistoryItem {
+  id: number;
+  prompt_id: number;
+  prompt_title: string;
+  source_type: SpeakingSourceType;
+  cefr_level: CEFRLevel;
+  overall_score: number;
+  performed_cefr: string;
+  rubric_scores: SpeakingRubricScores;
+  words_per_minute: number;
+  word_count: number;
+  duration_seconds: number;
+  vocab_used_count: number;
+  vocab_total_count: number;
+  error_tags: string[];
+  transcript: string;
+  summary: string;
+  upgrade_diffs: SpeakingUpgradeDiff[];
+  next_focus_tip?: string | null;
+  created_at: string;
+}
+
+export interface SpeakingErrorTagStat {
+  tag: string;
+  count: number;
+  recent_count: number;
+  previous_count: number;
+}
+
+export interface SpeakingScoreTrendPoint {
+  attempt_id: number;
+  prompt_title: string;
+  cefr_level: CEFRLevel;
+  overall_score: number;
+  performed_cefr: string;
+  words_per_minute: number;
+  created_at: string;
+}
+
+export interface SpeakingStats {
+  total_sessions: number;
+  average_score?: number | null;
+  average_wpm?: number | null;
+  latest_performed_cefr?: string | null;
+  average_rubric: Record<string, number>;
+  top_error_tags: SpeakingErrorTagStat[];
+  score_trend: SpeakingScoreTrendPoint[];
+}
+
+export interface SpeakingFlashcardBoostResult {
+  attempt_id: number;
+  boosted_count: number;
+  already_boosted: boolean;
   flashcard_ids: number[];
 }

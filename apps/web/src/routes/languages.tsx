@@ -11,6 +11,7 @@ import {
   Check,
   Globe,
   Loader2,
+  Mic,
   RotateCcw,
   Search,
   Sparkles,
@@ -313,6 +314,10 @@ function LanguagesPageComponent() {
                     <span>{selectedTarget.name}</span>
                     <span className="shrink-0 text-xs px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-600 dark:text-sky-400 font-bold border border-sky-500/30 whitespace-nowrap">
                       {t("languages.targetBadge")}
+                    </span>
+                    <span className="shrink-0 text-[11px] px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 font-semibold border border-indigo-500/30 whitespace-nowrap inline-flex items-center gap-1">
+                      <Mic className="size-3" />
+                      <span>Voice & STT Ready</span>
                     </span>
                   </div>
                   <div className="text-xs text-muted-foreground">

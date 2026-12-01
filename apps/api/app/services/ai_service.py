@@ -20,8 +20,14 @@ from app.schemas import (
     GeneratedJourneyVocabItem,
     GeneratedPromptSynthesis,
     GeneratedQuizQuestion,
+    GeneratedSpeakingEvaluation,
+    GeneratedSpeakingPromptBundle,
     GeneratedStoryBundle,
     GeneratedVocabularyItem,
+    SpeakingRubricScores,
+    SpeakingUpgradeDiff,
+    SpeakingWordBank,
+    WordBankItem,
 )
 
 TModel = TypeVar("TModel", bound=BaseModel)
@@ -840,10 +846,11 @@ Return JSON strictly matching:
         system_prompt = (
             f"You are a master curriculum architect teaching {target_lang} to native {origin_lang} speakers. "
             f"Design a deeply practical, goal-driven Learning Experience Tree organized into 3 progressive Phases. "
-            f"Every phase MUST follow the pedagogical progression: "
+            f"Every phase MUST follow the 4-step pedagogical progression: "
             f"1) a 'vocab_pack' step with 8-10 essential domain vocabularies, "
-            f"2) a 'story_lesson' step whose scenario puts those exact words into realistic dialogue/context, and "
-            f"3) a 'checkpoint' step with 4 situational/vocabulary assessment questions. "
+            f"2) a 'story_lesson' step whose scenario puts those exact words into realistic dialogue/context, "
+            f"3) a 'speaking_practice' step where the learner actively speaks in that scenario using the target vocabulary, and "
+            f"4) a 'checkpoint' step with 4 situational/vocabulary assessment questions. "
             f"All translations, explanations, and phase descriptions for the learner MUST be in {origin_lang}. "
             f"All target words, example sentences, and quiz questions MUST be in {target_lang}. "
             f"Respond ONLY with valid raw JSON."
@@ -864,10 +871,11 @@ Parameters:
 
 Requirements:
 1. Create exactly 3 progressive Phases (Phase 1: Core Foundations & Essentials, Phase 2: Practical Scenarios & Interaction, Phase 3: Real-World Mastery & Edge Cases).
-2. Each Phase must contain 3 ordered steps in this exact cycle:
+2. Each Phase must contain 4 ordered steps in this exact cycle:
    - Step A: step_type = "vocab_pack", containing 8-10 "vocabularies" items (each with word, translation in {origin_lang}, part_of_speech, gender/article if applicable e.g. der/die/das, phonetic/IPA if helpful, example_sentence in {target_lang}, example_translation in {origin_lang}).
    - Step B: step_type = "story_lesson", containing a detailed "story_topic_prompt" describing the scene/dialogue to generate later, "story_type" ("dialogue", "monologue", or "informative"), and "grammar_focus".
-   - Step C: step_type = "checkpoint", containing 4 "checkpoint_questions" (id like "p1_q1", question_type "multiple_choice" or "fill_blank" or "article", question in {target_lang}, question_translated in {origin_lang}, correct_answer, 3 wrong_answers, explanation in {origin_lang}).
+   - Step C: step_type = "speaking_practice", containing a clear speaking roleplay/scenario instruction in "story_topic_prompt" (e.g. what the learner should talk about or respond to for 60 seconds), "description" in {origin_lang}, and "grammar_focus".
+   - Step D: step_type = "checkpoint", containing 4 "checkpoint_questions" (id like "p1_q1", question_type "multiple_choice" or "fill_blank" or "article", question in {target_lang}, question_translated in {origin_lang}, correct_answer, 3 wrong_answers, explanation in {origin_lang}).
 
 Return valid JSON matching:
 {{
@@ -901,6 +909,17 @@ Return valid JSON matching:
           "grammar_focus": "...",
           "story_topic_prompt": "...",
           "story_type": "dialogue",
+          "vocabularies": [],
+          "checkpoint_questions": []
+        }},
+        {{
+          "step_type": "speaking_practice",
+          "title": "...",
+          "title_translated": "...",
+          "description": "...",
+          "grammar_focus": "...",
+          "story_topic_prompt": "...",
+          "story_type": "monologue",
           "vocabularies": [],
           "checkpoint_questions": []
         }},
@@ -1215,6 +1234,15 @@ Return valid JSON matching:
                                 story_type="dialogue",
                             ),
                             GeneratedJourneyStep(
+                                step_type=JourneyStepType.SPEAKING_PRACTICE,
+                                title="Roleplay Bicara: Check-in Tamu",
+                                title_translated="Praktik Bicara: Menyambut Tamu Check-in",
+                                description="Latihan berbicara selama 60 detik sebagai resepsionis yang menyambut tamu, memeriksa reservasi, dan menjelaskan jam sarapan.",
+                                grammar_focus="Kalimat tanya sopan 'Haben Sie / Darf ich' dengan bentuk formal Sie",
+                                story_topic_prompt="Act as a hotel receptionist welcoming an arriving guest: greet them politely, ask for their reservation and ID, hand over the keycard for room 204, and explain breakfast times.",
+                                story_type="monologue",
+                            ),
+                            GeneratedJourneyStep(
                                 step_type=JourneyStepType.CHECKPOINT,
                                 title="Checkpoint 1: Front Desk Readiness",
                                 title_translated="Evaluasi 1: Kesiapan Meja Depan",
@@ -1332,6 +1360,15 @@ Return valid JSON matching:
                                 story_type="dialogue",
                             ),
                             GeneratedJourneyStep(
+                                step_type=JourneyStepType.SPEAKING_PRACTICE,
+                                title="Roleplay Bicara: Melayani Pesanan & Alergi",
+                                title_translated="Praktik Bicara: Rekomendasi Menu & Alergi",
+                                description="Praktikkan cara merekomendasikan hidangan spesial, menanyakan alergi tamu, dan menawarkan layanan kamar.",
+                                grammar_focus="Kata kerja 'empfehlen' + Dativ ('Ich kann Ihnen...')",
+                                story_topic_prompt="Speak as a restaurant server at a hotel: present the menu, recommend today's soup, ask if the guest has any food allergies, and ask how they would like to pay the bill.",
+                                story_type="monologue",
+                            ),
+                            GeneratedJourneyStep(
                                 step_type=JourneyStepType.CHECKPOINT,
                                 title="Checkpoint 2: Service & Hospitality",
                                 title_translated="Evaluasi 2: Pelayanan Tamu",
@@ -1446,6 +1483,15 @@ Return valid JSON matching:
                                 grammar_focus="Konjunktiv II sopan ('Ich würde', 'Könnten wir') & kalimat sebab-akibat",
                                 story_topic_prompt="A hotel guest complains at reception that the heating in their room is not working. The apprentice apologizes professionally, offers an upgrade or fast solution, and calls the building technician.",
                                 story_type="dialogue",
+                            ),
+                            GeneratedJourneyStep(
+                                step_type=JourneyStepType.SPEAKING_PRACTICE,
+                                title="Roleplay Bicara: Menangani Komplain Tamu",
+                                title_translated="Praktik Bicara: Solusi Keluhan Kamar",
+                                description="Latih respons empatik saat tamu menyampaikan keluhan dan jelaskan solusi konkret bersama teknisi.",
+                                grammar_focus="Konjunktiv II sopan ('Ich würde', 'Könnten Sie')",
+                                story_topic_prompt="Respond to a guest whose room heating is broken: apologize sincerely for the inconvenience, promise to contact the Hausmeister right away, and offer a practical solution.",
+                                story_type="monologue",
                             ),
                             GeneratedJourneyStep(
                                 step_type=JourneyStepType.CHECKPOINT,
@@ -1574,6 +1620,15 @@ Return valid JSON matching:
                                 story_type="dialogue",
                             ),
                             GeneratedJourneyStep(
+                                step_type=JourneyStepType.SPEAKING_PRACTICE,
+                                title="Praktik Bicara: Sapaan Pagi di Bangsal",
+                                title_translated="Praktik Bicara: Menyapa & Membantu Penghuni",
+                                description="Latih sapaan ramah kepada penghuni panti dan tawarkan bantuan kursi roda atau pemeriksaan nyeri.",
+                                grammar_focus="Pertanyaan empatik ('Wie fühlen Sie sich?', 'Brauchen Sie...?')",
+                                story_topic_prompt="Greet an elderly resident on Station zwei in the morning, ask how they feel and whether they have any pain, and offer support with the wheelchair.",
+                                story_type="monologue",
+                            ),
+                            GeneratedJourneyStep(
                                 step_type=JourneyStepType.CHECKPOINT,
                                 title="Checkpoint 1: FSJ Basics",
                                 title_translated="Evaluasi 1: Dasar Komunikasi FSJ",
@@ -1681,6 +1736,15 @@ Return valid JSON matching:
                                 grammar_focus="Kata kerja terpisah ('zuhören', 'mitkommen') di kalimat utama",
                                 story_topic_prompt="An FSJ volunteer accompanying residents for an afternoon walk in the garden, listening patiently to their stories, and checking the duty roster with a colleague.",
                                 story_type="dialogue",
+                            ),
+                            GeneratedJourneyStep(
+                                step_type=JourneyStepType.SPEAKING_PRACTICE,
+                                title="Praktik Bicara: Pendampingan & Laporan Shift",
+                                title_translated="Praktik Bicara: Mengajak Jalan & Koordinasi Tim",
+                                description="Jelaskan rencana jalan sore di taman kepada penghuni dan koordinasikan tugas harian sesuai Dienstplan.",
+                                grammar_focus="Kata kerja terpisah ('zuhören', 'mitkommen')",
+                                story_topic_prompt="Invite a resident for an afternoon walk in the garden and briefly report your daily tasks from the Dienstplan to your supervisor.",
+                                story_type="monologue",
                             ),
                             GeneratedJourneyStep(
                                 step_type=JourneyStepType.CHECKPOINT,
@@ -1800,6 +1864,15 @@ Return valid JSON matching:
                             story_type="dialogue",
                         ),
                         GeneratedJourneyStep(
+                            step_type=JourneyStepType.SPEAKING_PRACTICE,
+                            title=f"Praktik Bicara: {purpose}",
+                            title_translated=f"Praktik Bicara: {purpose}",
+                            description=f"Ceritakan persiapan dan pengalaman Anda terkait '{purpose}' selama 60 detik.",
+                            grammar_focus="Struktur kalimat pernyataan dan permintaan sopan",
+                            story_topic_prompt=f"Speak for 60 seconds about your preparation, experiences, and upcoming appointment related to '{purpose}'.",
+                            story_type="monologue",
+                        ),
+                        GeneratedJourneyStep(
                             step_type=JourneyStepType.CHECKPOINT,
                             title="Checkpoint 1: Penguasaan Dasar",
                             title_translated="Evaluasi 1: Penguasaan Dasar",
@@ -1828,6 +1901,523 @@ Return valid JSON matching:
                     ],
                 ),
             ],
+        )
+
+    # ----------------- Speaking Practice & CEFR-Anchored Scoring -----------------
+
+    async def generate_speaking_prompt_bundle(
+        self,
+        *,
+        cefr_level: CEFRLevel,
+        target_lang: str = "German",
+        origin_lang: str = "Indonesian",
+        topic_hint: str | None = None,
+        category_slug: str | None = None,
+        context_summary: str | None = None,
+        seed_words: list[dict] | None = None,
+    ) -> tuple[GeneratedSpeakingPromptBundle, str, str]:
+        """Generate a speaking scenario + POS-grouped word bank with morphological variants."""
+        guidelines = CEFR_GUIDELINES.get(cefr_level, CEFR_GUIDELINES[CEFRLevel.B1])
+        safe_topic = (topic_hint or category_slug or "daily conversation").replace("<", "&lt;").replace(">", "&gt;")
+        safe_context = (context_summary or "").replace("<", "&lt;").replace(">", "&gt;")
+
+        seed_block = "None."
+        if seed_words:
+            formatted = [
+                f"- {w.get('word')} ({w.get('part_of_speech') or 'word'}): {w.get('translation') or ''}"
+                for w in seed_words[:18]
+                if w.get("word")
+            ]
+            if formatted:
+                seed_block = "\n".join(formatted)
+
+        system_prompt = (
+            f"You are an expert {target_lang} speaking coach teaching native {origin_lang} speakers. "
+            f"Generate a realistic CEFR {cefr_level.value} speaking prompt paired with a rich, structured Word Bank "
+            f"grouped by part of speech (verbs, nouns, adjectives, connectors) including key morphological variants "
+            f"(e.g., verb conjugations/tenses, noun plurals/articles/cases, adjective comparatives/inflections) "
+            f"so the learner can actively speak using accurate grammar. "
+            f"All translations, variant hints, and prompt translations MUST be in natural {origin_lang}. "
+            f"Respond ONLY with valid raw JSON."
+        )
+
+        user_prompt = f"""
+Create a speaking practice session for CEFR level {cefr_level.value}.
+Target Language: {target_lang}
+Learner Native Language: {origin_lang}
+Topic / Scenario Hint: <topic>{safe_topic}</topic>
+Additional Context (if any): <context>{safe_context}</context>
+
+Seed Vocabulary to Prioritize & Expand (include these in the matching POS buckets with morphological variants):
+{seed_block}
+
+CEFR {cefr_level.value} Guidelines:
+- Grammar: {guidelines['grammar']}
+- Vocabulary: {guidelines['vocab']}
+
+Requirements:
+1. "title": Short engaging scenario title in {target_lang}.
+2. "title_translated": Title translated in {origin_lang}.
+3. "scenario_prompt": Clear 2-3 sentence speaking task in {target_lang} telling the learner what to talk about or roleplay.
+4. "scenario_prompt_translated": Natural translation of scenario_prompt in {origin_lang}.
+5. "guiding_questions": Exactly 3 short bullet prompts/questions in {target_lang} (with brief parenthetical {origin_lang} hint if helpful) to keep the learner talking for ~60 seconds.
+6. "target_duration_seconds": Recommended speaking target (45 for A1, 60 for A2/B1, 75-90 for B2+).
+7. "word_bank": Object with 4 POS arrays:
+   - "verbs": 5-8 items (part_of_speech = "verb"). "variants" MUST include 3-5 useful conjugated/tense forms appropriate for {cefr_level.value} (e.g., "ich bestelle", "du bestellst", "hat bestellt" or "bestellte"). "variant_hint" explains the tense/pattern in {origin_lang}.
+   - "nouns": 5-8 items (part_of_speech = "noun"). Include grammatical "gender" if applicable (e.g. der/die/das, el/la, le/la). "variants" MUST include plural form and 1-2 useful case/article collocations (e.g., "die Termine", "einen Termin vereinbaren").
+   - "adjectives": 4-6 items (part_of_speech = "adjective"). "variants" MUST include comparative/superlative or common inflected forms (e.g., "günstiger", "am günstigsten", "ein günstiges Zimmer").
+   - "connectors": 3-5 items (part_of_speech = "connector"). Useful sentence starters and linking expressions for {cefr_level.value} with 1-2 alternative phrasing variants.
+   Each WordBankItem MUST have:
+   - "word": base lemma without article
+   - "translation": translation in {origin_lang}
+   - "part_of_speech": "verb" | "noun" | "adjective" | "connector"
+   - "gender": article/gender or null
+   - "phonetic": optional IPA/reading or null
+   - "variants": array of 2-5 strings in {target_lang}
+   - "variant_hint": short grammatical note in {origin_lang}
+   - "example_sentence": short natural sentence in {target_lang}
+   - "example_translation": translation in {origin_lang}
+
+Return valid JSON only.
+"""
+        bundle, model_name, provider = await self._call_llm_json(
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            schema_cls=GeneratedSpeakingPromptBundle,
+            temperature=0.65,
+            task_label=f"speaking prompt ({target_lang} {cefr_level.value})",
+        )
+        if bundle is not None:
+            return bundle, model_name, provider
+
+        if not settings.allow_ai_mock_fallback:
+            raise HTTPException(
+                status_code=503,
+                detail="Speaking prompt generation is temporarily unavailable. Please verify AI provider configuration.",
+            )
+
+        return (
+            self._get_curated_speaking_prompt_fallback(
+                cefr_level=cefr_level,
+                target_lang=target_lang,
+                origin_lang=origin_lang,
+                topic_hint=topic_hint or category_slug,
+                seed_words=seed_words,
+            ),
+            "template/fallback-engine",
+            "internal",
+        )
+
+    def _get_curated_speaking_prompt_fallback(
+        self,
+        *,
+        cefr_level: CEFRLevel,
+        target_lang: str,
+        origin_lang: str,
+        topic_hint: str | None,
+        seed_words: list[dict] | None = None,
+    ) -> GeneratedSpeakingPromptBundle:
+        topic_label = topic_hint or "Daily Routine & Plans"
+        verbs: list[WordBankItem] = []
+        nouns: list[WordBankItem] = []
+        adjectives: list[WordBankItem] = []
+        connectors: list[WordBankItem] = []
+
+        if seed_words:
+            for item in seed_words:
+                raw_word = str(item.get("word") or "").strip()
+                if not raw_word:
+                    continue
+                pos = str(item.get("part_of_speech") or "noun").lower()
+                wb_item = WordBankItem(
+                    word=raw_word,
+                    translation=str(item.get("translation") or raw_word),
+                    part_of_speech=pos,
+                    gender=item.get("gender"),
+                    phonetic=item.get("phonetic"),
+                    variants=[raw_word, f"{raw_word}s" if pos == "noun" else raw_word],
+                    variant_hint="Bentuk dasar & variasi umum",
+                    example_sentence=item.get("example_sentence"),
+                    example_translation=item.get("example_translation"),
+                    flashcard_id=item.get("flashcard_id"),
+                )
+                if "verb" in pos:
+                    verbs.append(wb_item)
+                elif "adj" in pos:
+                    adjectives.append(wb_item)
+                elif pos in {"conjunction", "connector", "phrase", "adverb"}:
+                    connectors.append(wb_item)
+                else:
+                    nouns.append(wb_item)
+
+        if target_lang.lower().strip() in {"german", "deutsch", "de"}:
+            if not verbs:
+                verbs = [
+                    WordBankItem(
+                        word="bestellen",
+                        translation="Memesan",
+                        part_of_speech="verb",
+                        variants=["ich bestelle", "du bestellst", "wir bestellen", "hat bestellt"],
+                        variant_hint="Präsens & Perfekt (hat bestellt)",
+                        example_sentence="Ich bestelle gern einen Kaffee und ein Brötchen.",
+                        example_translation="Saya memesan kopi dan roti.",
+                    ),
+                    WordBankItem(
+                        word="sprechen",
+                        translation="Berbicara",
+                        part_of_speech="verb",
+                        variants=["ich spreche", "du sprichst", "er spricht", "hat gesprochen"],
+                        variant_hint="Perubahan vokal e -> i pada du/er",
+                        example_sentence="Wir sprechen heute über unseren Alltag.",
+                        example_translation="Hari ini kita berbicara tentang keseharian kita.",
+                    ),
+                    WordBankItem(
+                        word="möchten",
+                        translation="Ingin (sopan)",
+                        part_of_speech="verb",
+                        variants=["ich möchte", "wir möchten", "Sie möchten"],
+                        variant_hint="Bentuk sopan untuk menyampaikan keinginan",
+                        example_sentence="Ich möchte morgen früh einen Termin vereinbaren.",
+                        example_translation="Saya ingin membuat janji besok pagi.",
+                    ),
+                ]
+            if not nouns:
+                nouns = [
+                    WordBankItem(
+                        word="Termin",
+                        translation="Janji temu / Jadwal",
+                        part_of_speech="noun",
+                        gender="der",
+                        variants=["die Termine", "einen Termin", "am Termin"],
+                        variant_hint="Maskulin (der) · Plural: die Termine",
+                        example_sentence="Ich habe um zehn Uhr einen wichtigen Termin.",
+                        example_translation="Saya punya janji penting jam sepuluh.",
+                    ),
+                    WordBankItem(
+                        word="Alltag",
+                        translation="Keseharian",
+                        part_of_speech="noun",
+                        gender="der",
+                        variants=["im Alltag", "mein Alltag", "für den Alltag"],
+                        variant_hint="Maskulin (der) · sering dipakai dengan 'im Alltag'",
+                        example_sentence="Mein Alltag in der Stadt ist sehr aktiv.",
+                        example_translation="Keseharian saya di kota sangat aktif.",
+                    ),
+                    WordBankItem(
+                        word="Erfahrung",
+                        translation="Pengalaman",
+                        part_of_speech="noun",
+                        gender="die",
+                        variants=["die Erfahrungen", "eine Erfahrung", "Erfahrung sammeln"],
+                        variant_hint="Feminin (die, akhiran -ung)",
+                        example_sentence="Ich sammle jeden Tag neue Erfahrungen.",
+                        example_translation="Saya mengumpulkan pengalaman baru setiap hari.",
+                    ),
+                ]
+            if not adjectives:
+                adjectives = [
+                    WordBankItem(
+                        word="wichtig",
+                        translation="Penting",
+                        part_of_speech="adjective",
+                        variants=["wichtiger", "am wichtigsten", "ein wichtiger Punkt"],
+                        variant_hint="Komparativ: wichtiger · Superlativ: am wichtigsten",
+                        example_sentence="Gute Vorbereitung ist sehr wichtig.",
+                        example_translation="Persiapan yang baik sangat penting.",
+                    ),
+                    WordBankItem(
+                        word="freundlich",
+                        translation="Ramah",
+                        part_of_speech="adjective",
+                        variants=["freundlicher", "am freundlichsten", "eine freundliche Begrüßung"],
+                        variant_hint="Akhiran deklinasi tergantung artikel",
+                        example_sentence="Die Mitarbeiter sind immer sehr freundlich.",
+                        example_translation="Para staf selalu sangat ramah.",
+                    ),
+                ]
+            if not connectors:
+                connectors = [
+                    WordBankItem(
+                        word="zuerst",
+                        translation="Pertama-tama",
+                        part_of_speech="connector",
+                        variants=["zuerst", "als Erstes", "am Anfang"],
+                        variant_hint="Memulai urutan cerita (inversi kata kerja posisi 2)",
+                        example_sentence="Zuerst trinke ich einen Kaffee.",
+                        example_translation="Pertama-tama saya minum kopi.",
+                    ),
+                    WordBankItem(
+                        word="außerdem",
+                        translation="Selain itu",
+                        part_of_speech="connector",
+                        variants=["außerdem", "darüber hinaus", "und auch"],
+                        variant_hint="Menambahkan poin baru",
+                        example_sentence="Außerdem möchte ich viel Deutsch sprechen.",
+                        example_translation="Selain itu saya ingin banyak berbicara bahasa Jerman.",
+                    ),
+                ]
+
+            return GeneratedSpeakingPromptBundle(
+                title=f"Sprechen über: {topic_label}",
+                title_translated=f"Latihan Bicara ({origin_lang}): {topic_label}",
+                scenario_prompt=(
+                    f"Erzählen Sie ungefähr 60 Sekunden lang auf Deutsch über das Thema '{topic_label}'. "
+                    "Beschreiben Sie eine konkrete Situation, Ihre Meinung und Ihren nächsten Plan."
+                ),
+                scenario_prompt_translated=(
+                    f"Ceritakan selama sekitar 60 detik dalam bahasa Jerman tentang '{topic_label}'. "
+                    "Jelaskan situasi nyata, pendapat Anda, serta rencana Anda berikutnya."
+                ),
+                guiding_questions=[
+                    "Was passiert in dieser Situation genau?",
+                    "Welche Wörter oder Sätze sind hier besonders wichtig?",
+                    "Was möchten Sie danach machen oder empfehlen?",
+                ],
+                target_duration_seconds=60,
+                word_bank=SpeakingWordBank(
+                    verbs=verbs,
+                    nouns=nouns,
+                    adjectives=adjectives,
+                    connectors=connectors,
+                ),
+            )
+
+        # Generic multi-language fallback
+        if not verbs:
+            verbs = [
+                WordBankItem(
+                    word="explain",
+                    translation="Explain / describe",
+                    part_of_speech="verb",
+                    variants=["explain", "explains", "explained", "explaining"],
+                    variant_hint="Present & past forms",
+                    example_sentence="Let me explain my plan clearly.",
+                ),
+                WordBankItem(
+                    word="prefer",
+                    translation="Prefer",
+                    part_of_speech="verb",
+                    variants=["prefer", "prefers", "preferred"],
+                    variant_hint="Present & past simple",
+                    example_sentence="I prefer to practice speaking every morning.",
+                ),
+            ]
+        if not nouns:
+            nouns = [
+                WordBankItem(
+                    word="experience",
+                    translation="Experience",
+                    part_of_speech="noun",
+                    variants=["experiences", "a great experience"],
+                    variant_hint="Singular & plural",
+                    example_sentence="This was a memorable experience.",
+                ),
+            ]
+        if not adjectives:
+            adjectives = [
+                WordBankItem(
+                    word="helpful",
+                    translation="Helpful",
+                    part_of_speech="adjective",
+                    variants=["helpful", "more helpful", "most helpful"],
+                    variant_hint="Comparative & superlative",
+                    example_sentence="Speaking practice is very helpful.",
+                ),
+            ]
+        if not connectors:
+            connectors = [
+                WordBankItem(
+                    word="firstly",
+                    translation="Firstly",
+                    part_of_speech="connector",
+                    variants=["firstly", "to begin with"],
+                    variant_hint="Opening discourse marker",
+                    example_sentence="Firstly, I would like to share my routine.",
+                ),
+            ]
+
+        return GeneratedSpeakingPromptBundle(
+            title=f"Speaking Practice: {topic_label}",
+            title_translated=f"Speaking Practice: {topic_label}",
+            scenario_prompt=f"Speak in {target_lang} for about 60 seconds about '{topic_label}'. Share details, examples, and your personal perspective.",
+            scenario_prompt_translated=f"Speak in {target_lang} for about 60 seconds about '{topic_label}'.",
+            guiding_questions=[
+                "What is the main situation or topic?",
+                "What specific details or examples can you share?",
+                "What do you plan to do next?",
+            ],
+            target_duration_seconds=60,
+            word_bank=SpeakingWordBank(
+                verbs=verbs,
+                nouns=nouns,
+                adjectives=adjectives,
+                connectors=connectors,
+            ),
+        )
+
+    async def evaluate_speaking_attempt(
+        self,
+        *,
+        cefr_level: CEFRLevel,
+        target_lang: str,
+        origin_lang: str,
+        scenario_prompt: str,
+        transcript: str,
+        duration_seconds: float,
+        words_per_minute: float,
+        vocab_used: list[str],
+        vocab_missed: list[str],
+    ) -> tuple[GeneratedSpeakingEvaluation, str, str]:
+        """Score a learner's spoken transcript on a CEFR-anchored 4-pillar rubric (0-100)."""
+        guidelines = CEFR_GUIDELINES.get(cefr_level, CEFR_GUIDELINES[CEFRLevel.B1])
+        safe_transcript = transcript.replace("<", "&lt;").replace(">", "&gt;")
+        safe_prompt = scenario_prompt.replace("<", "&lt;").replace(">", "&gt;")
+
+        allowed_error_tags = [
+            "verb_conjugation",
+            "noun_gender",
+            "word_order",
+            "tense_aspect",
+            "article_case",
+            "preposition",
+            "vocabulary_choice",
+            "sentence_connectors",
+            "agreement",
+            "clarity",
+        ]
+
+        system_prompt = (
+            f"You are an encouraging, precise CEFR language examiner evaluating {target_lang} speaking "
+            f"for a native {origin_lang} learner. "
+            f"Grade STRICTLY RELATIVE to the target CEFR level ({cefr_level.value})—do NOT penalize an A1/A2 learner "
+            f"for using simple structures if they are accurate and communicative for that level. "
+            f"All feedback, summaries, strengths, explanations, and tips MUST be written in natural {origin_lang}. "
+            f"Respond ONLY with valid raw JSON."
+        )
+
+        user_prompt = f"""
+Evaluate this spoken response:
+- Target Language: {target_lang}
+- Learner Native Language: {origin_lang}
+- Target CEFR Level: {cefr_level.value} (Expected grammar: {guidelines['grammar']}; Expected vocab: {guidelines['vocab']})
+- Scenario Prompt: <prompt>{safe_prompt}</prompt>
+- Spoken Transcript: <transcript>{safe_transcript}</transcript>
+- Telemetry: duration={duration_seconds:.1f}s, pace={words_per_minute:.1f} WPM
+- Target Words Used: {", ".join(vocab_used) if vocab_used else "None matched"}
+- Target Words Missed: {", ".join(vocab_missed[:8]) if vocab_missed else "None"}
+
+Score 4 pillars, each from 0 to 25 (total 0-100):
+1. "task_coherence" (0-25): Addressed the scenario, stayed on topic, logical structure & flow.
+2. "grammar_inflection" (0-25): Verb conjugation, articles/gender, word order, and tense accuracy expected at {cefr_level.value}.
+3. "vocabulary_range" (0-25): Effective use of topic words, collocations, and variety without repetitive filler.
+4. "naturalness_clarity" (0-25): Idiomatic phrasing in {target_lang} (minimal literal {origin_lang} interference) and intelligibility.
+
+Also provide:
+- "performed_cefr": Realistic CEFR band demonstrated in this sample (one of "A1", "A1+", "A2", "A2+", "B1", "B1+", "B2", "B2+", "C1", "C2").
+- "summary": 2 encouraging sentences in {origin_lang} summarizing overall performance.
+- "strengths": 2-3 specific things the learner did well (in {origin_lang}).
+- "upgrade_diffs": 2-4 concrete sentence upgrades from the transcript (if transcript is short, give 1-2):
+  - "spoken": exact phrase/sentence from transcript
+  - "corrected": minimal grammatical correction in {target_lang}
+  - "natural": how a fluent speaker at {cefr_level.value} would phrase it naturally in {target_lang}
+  - "explanation": crisp 1-sentence reason in {origin_lang}
+  - "error_tag": one of {allowed_error_tags} or null
+- "error_tags": 0-4 distinct tags chosen ONLY from {allowed_error_tags} representing the primary improvement areas in this attempt.
+- "next_focus_tip": 1 concrete action in {origin_lang} for their immediate retry.
+
+Return valid JSON only matching:
+{{
+  "rubric_scores": {{
+    "task_coherence": 18,
+    "grammar_inflection": 17,
+    "vocabulary_range": 19,
+    "naturalness_clarity": 18
+  }},
+  "performed_cefr": "{cefr_level.value}",
+  "summary": "...",
+  "strengths": ["...", "..."],
+  "upgrade_diffs": [
+    {{
+      "spoken": "...",
+      "corrected": "...",
+      "natural": "...",
+      "explanation": "...",
+      "error_tag": "verb_conjugation"
+    }}
+  ],
+  "error_tags": ["verb_conjugation"],
+  "next_focus_tip": "..."
+}}
+"""
+        evaluation, model_name, provider = await self._call_llm_json(
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            schema_cls=GeneratedSpeakingEvaluation,
+            temperature=0.3,
+            task_label=f"speaking evaluation ({target_lang} {cefr_level.value})",
+        )
+        if evaluation is not None:
+            return evaluation, model_name, provider
+
+        if not settings.allow_ai_mock_fallback:
+            raise HTTPException(
+                status_code=503,
+                detail="Speaking evaluation is temporarily unavailable. Please verify AI provider configuration.",
+            )
+
+        return (
+            self._get_curated_speaking_eval_fallback(
+                cefr_level=cefr_level,
+                target_lang=target_lang,
+                origin_lang=origin_lang,
+                transcript=transcript,
+                vocab_used=vocab_used,
+            ),
+            "template/fallback-engine",
+            "internal",
+        )
+
+    def _get_curated_speaking_eval_fallback(
+        self,
+        *,
+        cefr_level: CEFRLevel,
+        target_lang: str,
+        origin_lang: str,
+        transcript: str,
+        vocab_used: list[str],
+    ) -> GeneratedSpeakingEvaluation:
+        wc = len([w for w in transcript.strip().split() if w])
+        base = 16 if wc >= 15 else (13 if wc >= 6 else 9)
+        vocab_bonus = min(6, len(vocab_used) * 2)
+        rubric = SpeakingRubricScores(
+            task_coherence=min(25, base + 2),
+            grammar_inflection=min(25, base + 1),
+            vocabulary_range=min(25, base - 1 + vocab_bonus),
+            naturalness_clarity=min(25, base + 1),
+        )
+        snippet = transcript.strip()[:120] or "..."
+        return GeneratedSpeakingEvaluation(
+            rubric_scores=rubric,
+            performed_cefr=cefr_level.value,
+            summary=(
+                f"Anda telah menyampaikan {wc} kata dalam bahasa {target_lang} dan mengaktifkan "
+                f"{len(vocab_used)} kosakata target."
+            ),
+            strengths=[
+                "Berani menyampaikan ide secara runtut sesuai topik.",
+                f"Menggunakan {len(vocab_used)} kosakata inti dalam kalimat." if vocab_used else "Struktur kalimat dasar mudah dipahami.",
+            ],
+            upgrade_diffs=[
+                SpeakingUpgradeDiff(
+                    spoken=snippet,
+                    corrected=snippet,
+                    natural=snippet,
+                    explanation="Coba tambahkan kata penghubung dan variasi kata kerja pada percobaan ulang.",
+                    error_tag="sentence_connectors",
+                )
+            ],
+            error_tags=["sentence_connectors"] if wc < 20 else ["verb_conjugation"],
+            next_focus_tip="Coba ulangi sekali lagi dengan memasukkan 2–3 kata kerja atau penghubung yang belum terpakai.",
         )
 
 ai_service = AIService()

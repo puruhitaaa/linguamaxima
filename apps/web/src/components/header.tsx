@@ -10,6 +10,7 @@ import {
   Info,
   Layers,
   Menu,
+  Mic,
   Moon,
   Sparkles,
   Sun,
@@ -229,6 +230,7 @@ export default function Header() {
   const navLinks = [
     { icon: BookOpen, label: t("header.stories"), to: "/" },
     { icon: Compass, label: t("header.journeys"), to: "/journeys" },
+    { icon: Mic, label: t("header.speak"), to: "/speak" },
     { icon: BookA, label: t("header.words"), to: "/words" },
     { icon: Globe, label: t("header.languages"), to: "/languages" },
     { icon: Layers, label: t("header.flashcards"), to: "/flashcards" },

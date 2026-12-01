@@ -6,6 +6,7 @@ import {
   ClipboardCheck,
   GitBranch,
   Layers,
+  Mic,
   Sparkles,
 } from "lucide-react";
 
@@ -25,12 +26,14 @@ interface JourneyTreeProps {
 
 const STEP_ICONS: Record<JourneyStepType, typeof Layers> = {
   checkpoint: ClipboardCheck,
+  speaking_practice: Mic,
   story_lesson: BookOpen,
   vocab_pack: Layers,
 };
 
 const STEP_LABELS: Record<JourneyStepType, string> = {
   checkpoint: "Checkpoint",
+  speaking_practice: "Speaking",
   story_lesson: "Story Lesson",
   vocab_pack: "Vocab Pack",
 };

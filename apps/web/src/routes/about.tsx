@@ -11,6 +11,7 @@ import {
   Globe,
   Heart,
   Layers,
+  Mic,
   Scale,
   Sparkles,
   Volume2,
@@ -63,6 +64,11 @@ function AboutPageComponent() {
       description: t("about.feat4Desc"),
       icon: Layers,
       title: t("about.feat4Title"),
+    },
+    {
+      description: t("speaking.studioSubtitle"),
+      icon: Mic,
+      title: t("speaking.studioTitle"),
     },
   ];
 
@@ -210,7 +216,7 @@ function AboutPageComponent() {
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
             {featurePillars.map(({ description, icon: Icon, title }) => (
               <div
                 key={title}

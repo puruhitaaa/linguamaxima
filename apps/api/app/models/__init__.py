@@ -48,7 +48,16 @@ class JourneyStatus(enum.StrEnum):
 class JourneyStepType(enum.StrEnum):
     VOCAB_PACK = "vocab_pack"
     STORY_LESSON = "story_lesson"
+    SPEAKING_PRACTICE = "speaking_practice"
     CHECKPOINT = "checkpoint"
+
+
+class SpeakingSourceType(enum.StrEnum):
+    TOPIC = "topic"
+    STORY = "story"
+    JOURNEY_STEP = "journey_step"
+    FLASHCARDS = "flashcards"
+    WORDS = "words"
 
 class Language(Base):
     __tablename__ = "languages"
@@ -347,3 +356,76 @@ class JourneyVocabulary(Base):
 
     step = relationship("JourneyStep", back_populates="vocabularies")
     flashcards = relationship("Flashcard", back_populates="journey_vocabulary", passive_deletes=True)
+
+
+class SpeakingPrompt(Base):
+    __tablename__ = "speaking_prompts"
+    __table_args__ = (
+        Index("ix_speaking_prompts_pair_source", "language_pair_id", "source_type", "source_key"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    language_pair_id = Column(Integer, ForeignKey("language_pairs.id", ondelete="SET NULL"), nullable=True, index=True)
+    cefr_level = Column(Enum(CEFRLevel, native_enum=False), nullable=False, index=True)
+    source_type = Column(
+        Enum(SpeakingSourceType, values_callable=lambda x: [e.value for e in x], native_enum=False),
+        default=SpeakingSourceType.TOPIC,
+        nullable=False,
+        index=True,
+    )
+    source_key = Column(String(255), nullable=False, index=True)
+    story_id = Column(Integer, ForeignKey("stories.id", ondelete="CASCADE"), nullable=True, index=True)
+    journey_step_id = Column(Integer, ForeignKey("journey_steps.id", ondelete="CASCADE"), nullable=True, index=True)
+    category_slug = Column(String(100), nullable=True)
+    title = Column(String(300), nullable=False)
+    title_translated = Column(String(300), nullable=True)
+    scenario_prompt = Column(Text, nullable=False)
+    scenario_prompt_translated = Column(Text, nullable=True)
+    guiding_questions_json = Column(JSON, nullable=True)
+    word_bank_json = Column(JSON, nullable=False)
+    target_duration_seconds = Column(Integer, default=60, nullable=False)
+    ai_model = Column(String(100), nullable=True)
+    ai_provider = Column(String(50), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utcnow, index=True)
+
+    language_pair = relationship("LanguagePair", lazy="joined")
+    attempts = relationship(
+        "SpeakingAttempt",
+        back_populates="prompt",
+        cascade="all, delete-orphan",
+        order_by="SpeakingAttempt.created_at.desc()",
+        lazy="select",
+    )
+
+
+class SpeakingAttempt(Base):
+    __tablename__ = "speaking_attempts"
+    __table_args__ = (
+        Index("ix_speaking_attempts_pair_created", "language_pair_id", "created_at"),
+        Index("ix_speaking_attempts_pair_level_created", "language_pair_id", "cefr_level", "created_at"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    prompt_id = Column(Integer, ForeignKey("speaking_prompts.id", ondelete="CASCADE"), nullable=False, index=True)
+    language_pair_id = Column(Integer, ForeignKey("language_pairs.id", ondelete="SET NULL"), nullable=True, index=True)
+    cefr_level = Column(Enum(CEFRLevel, native_enum=False), nullable=False, index=True)
+    transcript = Column(Text, nullable=False)
+    duration_seconds = Column(Float, default=0.0, nullable=False)
+    word_count = Column(Integer, default=0, nullable=False)
+    words_per_minute = Column(Float, default=0.0, nullable=False)
+    pause_count = Column(Integer, default=0, nullable=False)
+    overall_score = Column(Integer, nullable=False)
+    rubric_scores_json = Column(JSON, nullable=False)
+    performed_cefr = Column(String(20), nullable=False)
+    vocab_used_json = Column(JSON, nullable=True)
+    vocab_missed_json = Column(JSON, nullable=True)
+    error_tags_json = Column(JSON, nullable=True)
+    feedback_json = Column(JSON, nullable=False)
+    stt_provider = Column(String(50), nullable=True)
+    ai_model = Column(String(100), nullable=True)
+    ai_provider = Column(String(50), nullable=True)
+    flashcards_boosted = Column(Boolean, default=False, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utcnow, index=True)
+
+    prompt = relationship("SpeakingPrompt", back_populates="attempts", lazy="joined")
+    language_pair = relationship("LanguagePair", lazy="joined")
