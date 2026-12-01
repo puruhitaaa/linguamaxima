@@ -315,23 +315,21 @@ function SpeakStudioPage() {
             </div>
 
             {categories && categories.length > 0 && (
-              <div className="overflow-x-auto max-w-full [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                <div className="flex items-center gap-1.5 w-max sm:w-auto">
-                  {categories.map((cat) => (
-                    <button
-                      key={cat.slug}
-                      type="button"
-                      onClick={() => setSelectedCategory(cat.slug)}
-                      className={`px-3 py-1 rounded-full text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                        selectedCategory === cat.slug
-                          ? "bg-foreground text-background font-semibold"
-                          : "bg-card text-muted-foreground border border-border hover:text-foreground"
-                      }`}
-                    >
-                      {tCategory(cat.slug)}
-                    </button>
-                  ))}
-                </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {categories.map((cat) => (
+                  <button
+                    key={cat.slug}
+                    type="button"
+                    onClick={() => setSelectedCategory(cat.slug)}
+                    className={`px-3 py-1 rounded-full text-xs font-medium transition-colors shrink-0 whitespace-nowrap cursor-pointer ${
+                      selectedCategory === cat.slug
+                        ? "bg-foreground text-background font-semibold"
+                        : "bg-card text-muted-foreground border border-border hover:text-foreground"
+                    }`}
+                  >
+                    {tCategory(cat.slug)}
+                  </button>
+                ))}
               </div>
             )}
           </div>

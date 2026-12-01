@@ -177,41 +177,39 @@ function HomeCategoryRow({
   const { t, tCategory } = useTranslation();
 
   return (
-    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-      <div className="overflow-x-auto max-w-full -mx-4 px-4 sm:mx-0 sm:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <div className="flex items-center gap-2 text-xs w-max sm:w-auto pb-1 sm:pb-0">
+    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+      <div className="flex flex-wrap items-center gap-2 text-xs min-w-0">
+        <button
+          type="button"
+          onClick={() => onSelectCategory("all")}
+          className={`px-3.5 py-1.5 rounded-full font-medium transition-colors shrink-0 whitespace-nowrap cursor-pointer ${
+            selectedCategory === "all"
+              ? "bg-foreground text-background font-semibold"
+              : "bg-card text-muted-foreground hover:text-foreground hover:bg-muted border border-border"
+          }`}
+        >
+          {t("home.allCategories")}
+        </button>
+        {categories?.map((cat) => (
           <button
+            key={cat.slug}
             type="button"
-            onClick={() => onSelectCategory("all")}
+            onClick={() => onSelectCategory(cat.slug)}
             className={`px-3.5 py-1.5 rounded-full font-medium transition-colors shrink-0 whitespace-nowrap cursor-pointer ${
-              selectedCategory === "all"
+              selectedCategory === cat.slug
                 ? "bg-foreground text-background font-semibold"
                 : "bg-card text-muted-foreground hover:text-foreground hover:bg-muted border border-border"
             }`}
           >
-            {t("home.allCategories")}
+            {tCategory(cat.slug)}
           </button>
-          {categories?.map((cat) => (
-            <button
-              key={cat.slug}
-              type="button"
-              onClick={() => onSelectCategory(cat.slug)}
-              className={`px-3.5 py-1.5 rounded-full font-medium transition-colors shrink-0 whitespace-nowrap cursor-pointer ${
-                selectedCategory === cat.slug
-                  ? "bg-foreground text-background font-semibold"
-                  : "bg-card text-muted-foreground hover:text-foreground hover:bg-muted border border-border"
-              }`}
-            >
-              {tCategory(cat.slug)}
-            </button>
-          ))}
-        </div>
+        ))}
       </div>
 
       <button
         type="button"
         onClick={onToggleIncludeJourneyStories}
-        className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors shrink-0 whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${
+        className={`self-start px-3 py-1.5 rounded-full text-xs font-medium border transition-colors shrink-0 whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${
           includeJourneyStories
             ? "bg-sky-500/15 border-sky-500/40 text-sky-600 dark:text-sky-300"
             : "bg-card border-border text-muted-foreground hover:text-foreground"
@@ -609,23 +607,21 @@ function HomeComponent() {
               </div>
 
               {/* CEFR Level Tabs */}
-              <div className="overflow-x-auto max-w-full -mx-4 px-4 sm:mx-0 sm:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden min-w-0">
-                <div className="flex items-center gap-1.5 w-max sm:w-auto">
-                  {CEFR_TABS.map((lvl) => (
-                    <button
-                      key={lvl}
-                      type="button"
-                      onClick={() => handleSelectLevel(lvl)}
-                      className={`px-3.5 py-1.5 text-xs font-bold rounded-xl transition-all border shrink-0 whitespace-nowrap cursor-pointer ${
-                        selectedLevel === lvl
-                          ? "bg-muted border-border text-foreground shadow-sm"
-                          : "bg-card border-border text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      {lvl === "all" ? t("home.allLevels") : lvl}
-                    </button>
-                  ))}
-                </div>
+              <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                {CEFR_TABS.map((lvl) => (
+                  <button
+                    key={lvl}
+                    type="button"
+                    onClick={() => handleSelectLevel(lvl)}
+                    className={`px-3.5 py-1.5 text-xs font-bold rounded-xl transition-all border shrink-0 whitespace-nowrap cursor-pointer ${
+                      selectedLevel === lvl
+                        ? "bg-muted border-border text-foreground shadow-sm"
+                        : "bg-card border-border text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {lvl === "all" ? t("home.allLevels") : lvl}
+                  </button>
+                ))}
               </div>
             </div>
 
